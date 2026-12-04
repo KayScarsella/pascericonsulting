@@ -1,6 +1,6 @@
 'use server'
 
-import { siteUrlForAuth } from '@/lib/site-url-for-auth'
+import { siteUrlForAuth } from '@infra/auth/site-url-for-auth'
 import {
   buildOnboardingPortalUrl,
   createOnboardingPortalTicket,
@@ -8,7 +8,7 @@ import {
   recordOnboardingPortalView,
   resolveOnboardingPortalTicket,
 } from '@/lib/onboarding-invite-ticket'
-import { createServiceRoleClient } from '@/utils/supabase/admin'
+import { createServiceRoleClient } from '@infra/supabase/admin'
 
 export type OnboardingEntryState =
   | { status: 'invalid' }

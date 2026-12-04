@@ -2,7 +2,7 @@ import { sanitizeFscDocumentFileName } from '@/lib/fsc/documents-upload'
 import type {
   FscCompanyProductGroupWithDetails,
   FscProductGroupCatalog,
-} from '@/types/fsc'
+} from '@core/types/fsc'
 
 export const FSC_PRODUCT_GROUPS_PATH = '/cloud-fsc/gruppi-prodotto'
 export const FSC_MASTER_PRODUCT_GROUPS_PATH = '/cloud-fsc/master/product-groups'

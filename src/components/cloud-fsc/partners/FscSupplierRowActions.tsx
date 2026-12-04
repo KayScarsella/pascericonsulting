@@ -8,7 +8,7 @@ import { getFscSupplier, setFscSupplierStatus } from '@/actions/fsc/suppliers'
 import { FscSupplierDetailSheet } from '@/components/cloud-fsc/partners/FscSupplierDetailSheet'
 import { FscSupplierFormDialog } from '@/components/cloud-fsc/partners/FscSupplierFormDialog'
 import { Button } from '@/components/ui/button'
-import type { FscSupplierWithDetails } from '@/types/fsc'
+import type { FscSupplierWithDetails } from '@core/types/fsc'
 
 type FscSupplierRowActionsProps = {
   supplier: FscSupplierWithDetails

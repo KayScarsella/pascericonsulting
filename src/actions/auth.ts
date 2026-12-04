@@ -4,11 +4,11 @@
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
-import { siteUrlForAuth } from "@/lib/site-url-for-auth"
-import { resolveAuthUserIdByEmail } from "@/lib/resolve-auth-user-by-email"
-import type { Database } from "@/types/supabase"
+import { siteUrlForAuth } from "@infra/auth/site-url-for-auth"
+import { resolveAuthUserIdByEmail } from "@infra/auth/resolve-auth-user-by-email"
+import type { Database } from "@core/types/supabase"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { createServiceRoleClient } from "@/utils/supabase/admin"
+import { createServiceRoleClient } from "@infra/supabase/admin"
 
 // ... (tua funzione createSupabaseServerClient esistente va bene) ...
 async function createSupabaseServerClient() {
@@ -188,7 +188,7 @@ export async function signOutAction() {
   }
 
   try {
-    const { clearToolImpersonationCookie } = await import("@/lib/tool-impersonation")
+    const { clearToolImpersonationCookie } = await import("@core/rbac/tool-impersonation")
     await clearToolImpersonationCookie()
   } catch {
     // cookie clear is best-effort on logout

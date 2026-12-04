@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import type { DataManagementColumn } from "@/components/admin/DataManagementTable"
 import { deleteRecords } from "@/actions/actions"
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 import type { EudrAssessmentSessionRow } from "@/components/EudrAnalisiTable"
 import { SearchTabSkeleton } from "@/components/search/SearchTabSkeleton"
 

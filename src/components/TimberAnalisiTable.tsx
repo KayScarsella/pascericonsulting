@@ -16,9 +16,9 @@ import {
   ShieldAlert,
   CheckCircle2,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { finalOutcomeIsNegative } from '@/lib/final-outcome'
-import { TIMBER_TOOL_ID } from '@/lib/constants'
+import { cn } from '@core/utils'
+import { finalOutcomeIsNegative } from '@core/final-outcome'
+import { TIMBER_TOOL_ID } from '@core/constants'
 import { EditableSessionName } from '@/components/sessions/EditableSessionName'
 
 export type SessionMetadata = {

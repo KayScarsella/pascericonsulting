@@ -1,4 +1,4 @@
-import { ONBOARDING_PORTAL_TICKET_TTL_DAYS } from '@/lib/constants'
+import { ONBOARDING_PORTAL_TICKET_TTL_DAYS } from '@core/constants'
 
 export type InviteAccessStatusKey =
   | 'onboarding_completed'

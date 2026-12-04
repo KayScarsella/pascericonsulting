@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
+import type { Database } from '@core/types/supabase'
 
 /**
  * Resolves auth user id by normalized email: profiles.email first, then paginated auth.admin.listUsers.

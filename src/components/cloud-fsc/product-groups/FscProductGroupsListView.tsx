@@ -4,9 +4,9 @@ import { getCurrentFscCompany } from '@/actions/fsc/company'
 import { FscProductGroupCreateButton } from '@/components/cloud-fsc/product-groups/FscProductGroupCreateButton'
 import { FscProductGroupsFilterBar } from '@/components/cloud-fsc/product-groups/FscProductGroupsFilterBar'
 import { FscProductGroupsTable } from '@/components/cloud-fsc/product-groups/FscProductGroupsTable'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import type { FscProductGroupStatusFilter } from '@/lib/fsc/product-groups'
-import { getToolAccess } from '@/lib/tool-auth'
+import { getToolAccess } from '@core/rbac/tool-auth'
 
 type FscProductGroupsListViewProps = {
   searchParams?: { q?: string; status?: string }

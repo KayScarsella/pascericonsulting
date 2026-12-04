@@ -1,9 +1,9 @@
 "use client"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 import { Input } from "@/components/ui/input"
-import { parseOptionalYearValue, type YearValueField } from "@/lib/year-values"
-import type { AnswerValue } from "@/types/questions"
+import { parseOptionalYearValue, type YearValueField } from "@core/year-values"
+import type { AnswerValue } from "@core/types/questions"
 
 export type YearValuesInputConfig = {
   fields?: YearValueField[]

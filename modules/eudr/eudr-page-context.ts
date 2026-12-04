@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
-import { getToolAccess } from "@/lib/tool-auth"
-import { getSessionContext } from "@/lib/session-context"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { getSessionContext } from "@core/session-context"
+import { EUDR_TOOL_ID } from "@core/constants"
 
 /** One session client per request: getToolAccess already loaded it via getSessionContext. */
 export async function getEudrPageContext() {

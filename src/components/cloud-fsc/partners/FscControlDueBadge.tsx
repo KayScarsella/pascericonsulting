@@ -4,8 +4,8 @@ import {
   getFscControlDueStatus,
   type FscControlDueStatus,
 } from '@/lib/fsc/partners'
-import type { FscControlFrequency } from '@/types/fsc'
-import { cn } from '@/lib/utils'
+import type { FscControlFrequency } from '@core/types/fsc'
+import { cn } from '@core/utils'
 
 const STATUS_CONFIG: Record<
   FscControlDueStatus,

@@ -1,5 +1,5 @@
-import { getToolAccess } from '@/lib/tool-auth'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { ToolNavbar, NavItem } from '@/components/ui/topBar'
 import { getFscCompanyContext } from '@/actions/fsc/company'
 import { FscCompanySwitcher } from '@/components/cloud-fsc/company/FscCompanySwitcher'

@@ -12,10 +12,10 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
+import type { Database } from '@core/types/supabase'
 import type { LossYearHistogram, RunMetadata } from './types/due-diligence-run'
-import type { RiskCalculationResult, RiskDetail } from '@/lib/risk-calculator'
-import { RISK_THRESHOLD } from '@/lib/risk-calculator'
+import type { RiskCalculationResult, RiskDetail } from '@core/risk-calculator'
+import { RISK_THRESHOLD } from '@core/risk-calculator'
 import { DEFAULT_MIN_LOSS_ON_FOREST_HA } from './constants/eudr-aoi-gate'
 import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from './constants/hansen-version'
 

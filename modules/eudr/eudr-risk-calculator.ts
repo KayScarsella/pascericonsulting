@@ -13,8 +13,8 @@
  * Rispetto legislazione / Preoccupazioni (merged into remaining questions or deleted).
  */
 
-import type { RiskDetail, RiskCalculationResult } from "@/lib/risk-calculator"
-import { RISK_THRESHOLD } from "@/lib/risk-calculator"
+import type { RiskDetail, RiskCalculationResult } from "@core/risk-calculator"
+import { RISK_THRESHOLD } from "@core/risk-calculator"
 
 // Re-export for EUDR pages
 export { RISK_THRESHOLD }

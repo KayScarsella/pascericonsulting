@@ -1,6 +1,6 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { getToolImpersonation } from "@/lib/tool-impersonation"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { getToolImpersonation } from "@core/rbac/tool-impersonation"
+import { TIMBER_TOOL_ID } from "@core/constants"
 import { ToolImpersonationBanner } from "@/components/admin/ToolImpersonationBanner"
 import { ToolNavbar, NavItem } from "@/components/ui/topBar"
 

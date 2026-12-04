@@ -1,6 +1,6 @@
 'use server'
 
-import { BOSCOLOG_TOOL_ID } from '@/lib/constants'
+import { BOSCOLOG_TOOL_ID } from '@core/constants'
 import { buildBoscologAlerts, type BoscologAlert } from '@/lib/boscolog/alerts'
 import { eudrChecklist } from '@/lib/boscolog/eudr-checklist'
 import { lotHasGeo } from '@/lib/boscolog/geojson'
@@ -8,8 +8,8 @@ import { permitLabel } from '@/lib/boscolog/catalog'
 import { toIcsDateStr, type IcsEvent } from '@/lib/boscolog/ics'
 import { normalizeRisk, riskCompute } from '@/lib/boscolog/risk'
 import { calcTotals, calcTotalsBySpecies } from '@/lib/boscolog/totals'
-import { getToolAccess } from '@/lib/tool-auth'
-import { createClient } from '@/utils/supabase/server'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { createClient } from '@infra/supabase/server'
 import { getBoscologCompanyContext } from '@/actions/boscolog/company'
 
 export type BoscologDashboardData = {

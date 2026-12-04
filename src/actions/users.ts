@@ -2,11 +2,11 @@
 
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { Database } from '@/types/supabase'
+import { Database } from '@core/types/supabase'
 import { UserService } from '@/actions/UserService'
-import { requireToolAdmin } from '@/lib/tool-auth'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
 import { touchDocuments } from '@/lib/documents-cache'
-import { createServiceRoleClient } from '@/utils/supabase/admin'
+import { createServiceRoleClient } from '@infra/supabase/admin'
 import { deleteRecords } from '@/actions/actions'
 
 const USER_UPLOADS_BUCKET = 'user-uploads'

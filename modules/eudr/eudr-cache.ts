@@ -1,7 +1,7 @@
 import { revalidateTag, unstable_cache, updateTag } from "next/cache"
-import { createServiceRoleClient } from "@/utils/supabase/admin"
-import { EUDR_TOOL_ID } from "@/lib/constants"
-import type { Json } from "@/types/supabase"
+import { createServiceRoleClient } from "@infra/supabase/admin"
+import { EUDR_TOOL_ID } from "@core/constants"
+import type { Json } from "@core/types/supabase"
 
 export const EUDR_SECTIONS_TAG = "eudr-sections"
 export const EUDR_SEARCH_ALL_TAG = "eudr-search:all"

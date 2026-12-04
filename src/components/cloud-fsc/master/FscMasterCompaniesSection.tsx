@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import type { FscCompanyAdminRow } from '@/actions/fsc/company'
 import { fscMemberTypeLabel } from '@/lib/fsc/constants'
-import type { FscMemberType } from '@/types/fsc'
+import type { FscMemberType } from '@core/types/fsc'
 import {
   DataManagementTable,
   type DataManagementColumn,

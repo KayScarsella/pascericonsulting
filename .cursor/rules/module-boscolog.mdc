@@ -10,5 +10,5 @@ alwaysApply: false
 - Shim: `src/lib/boscolog/**` → edit `modules/boscolog/`.
 - Server actions (not moved): `src/actions/boscolog/**`.
 - UI: `src/app/boscolog/**` + components `src/components/boscolog/**`.
-- Types: `core/types/boscolog.ts` (shim `src/types/boscolog.ts`).
+- Types: `core/types/boscolog.ts` (import `@core/types/boscolog`).
 - Tool id / access: `core/constants.ts` (`BOSCOLOG_TOOL_ID`) + `core/rbac/tool-auth.ts`.

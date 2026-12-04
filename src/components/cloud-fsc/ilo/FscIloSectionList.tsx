@@ -1,9 +1,9 @@
 'use client'
 
 import { SectionList } from '@/components/questions/SectionList'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { FSC_ILO_GROUP_NAME } from '@/lib/fsc/ilo/question-ids'
-import type { Tables } from '@/types/supabase'
+import type { Tables } from '@core/types/supabase'
 
 type SectionWithQuestions = Tables<'sections'> & {
   questions: Tables<'questions'>[]

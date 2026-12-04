@@ -11,8 +11,8 @@ import {
   DOCUMENT_ACCESS_ROLES,
   normalizeAllowedRoles,
   type DocumentAccessRole,
-} from "@/lib/tool-role-access"
-import type { ToolRole } from "@/lib/tool-auth"
+} from "@core/rbac/tool-role-access"
+import type { ToolRole } from "@core/rbac/tool-auth"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 
 type FolderAccessDialogProps = {
   open: boolean

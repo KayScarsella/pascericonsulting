@@ -1,5 +1,5 @@
-import { getToolAccess } from '@/lib/tool-auth'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { FscModulePlaceholder } from '@/components/cloud-fsc/FscModulePlaceholder'
 
 export default async function MovimentazioniBilancioPage() {

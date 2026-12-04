@@ -23,7 +23,7 @@ import {
   MapPin,
   User,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 type ProfileSection = 'profile' | 'business' | 'contacts' | 'address' | 'security'
 

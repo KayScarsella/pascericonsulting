@@ -19,8 +19,8 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { resolveToolBasePath } from "@/lib/tool-paths"
-import type { LandingToolRow } from "@/lib/landing-data"
+import { resolveToolBasePath } from "@core/rbac/tool-paths"
+import type { LandingToolRow } from "@core/landing-data"
 
 export function LandingToolCard({
   toolId,

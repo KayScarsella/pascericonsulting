@@ -29,7 +29,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FSC_CONTROL_FREQUENCY_OPTIONS } from '@/lib/fsc/partners'
-import type { FscSubcontractorWithDetails } from '@/types/fsc'
+import type { FscSubcontractorWithDetails } from '@core/types/fsc'
 
 type FscSubcontractorFormDialogProps = {
   open: boolean

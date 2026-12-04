@@ -1,13 +1,13 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { TIMBER_TOOL_ID } from "@core/constants"
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
-import { Database } from "@/types/supabase"
+import { Database } from "@core/types/supabase"
 import { redirect } from "next/navigation"
 import { ShieldAlert, ArrowLeft, Shield } from "lucide-react"
 import Link from "next/link"
 
-import { calculateRisk, RISK_THRESHOLD, SCORED_QUESTIONS, getLabelForRaw } from "@/lib/risk-calculator"
+import { calculateRisk, RISK_THRESHOLD, SCORED_QUESTIONS, getLabelForRaw } from "@core/risk-calculator"
 import { MitigationForm } from "@/components/MitigationForm"
 
 export default async function MitigazionePage({
@@ -60,7 +60,7 @@ export default async function MitigazionePage({
         .single()
 
     if (!session) return <div className="p-8 text-center text-red-600 font-bold">Sessione non trovata.</div>
-    const { getEffectiveToolUserId } = await import('@/lib/tool-impersonation')
+    const { getEffectiveToolUserId } = await import('@core/rbac/tool-impersonation')
     const effectiveUserId = await getEffectiveToolUserId(TIMBER_TOOL_ID)
     // Titolare (o admin in impersonazione / supporto) può inserire mitigazioni
     if (session.user_id !== effectiveUserId && role !== 'admin') {

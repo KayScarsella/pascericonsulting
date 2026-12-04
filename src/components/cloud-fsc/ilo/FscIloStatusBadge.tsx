@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { FSC_ILO_STATUS_LABELS, type FscIloStatus } from '@/lib/fsc/ilo/status'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 const STATUS_STYLES: Record<FscIloStatus, string> = {
   draft: 'bg-slate-100 text-slate-700 border-slate-200',

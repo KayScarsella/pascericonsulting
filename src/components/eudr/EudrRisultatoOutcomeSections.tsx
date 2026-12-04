@@ -5,7 +5,7 @@ import { RiskBarChart } from "@/components/RiskBarChart"
 import { getEudrDdsDisplayLabel } from "@/lib/eudr-dds-determination"
 import { RISK_THRESHOLD, type RiskCalculationResult } from "@/lib/eudr-risk-calculator"
 import type { DdLastRunSnapshot } from "@/features/eudr-due-diligence/aoiRiskGate"
-import type { EudrDdsType } from "@/types/session"
+import type { EudrDdsType } from "@core/types/session"
 
 export type EudrRisultatoOutcomeView = {
   isAccettabile: boolean

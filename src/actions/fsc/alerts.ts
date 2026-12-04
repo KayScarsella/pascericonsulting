@@ -1,8 +1,8 @@
 'use server'
 
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
-import { getToolAccess, requireToolAdmin } from '@/lib/tool-auth'
-import { createServiceRoleClient } from '@/utils/supabase/admin'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
+import { getToolAccess, requireToolAdmin } from '@core/rbac/tool-auth'
+import { createServiceRoleClient } from '@infra/supabase/admin'
 
 /** Manually triggers FSC alert queue processing (admin or cron). */
 export async function processFscAlerts(): Promise<{

@@ -3,7 +3,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Json } from '@/types/supabase'
+import type { Json } from '@core/types/supabase'
 import {
   applyTendenzaRuleToSnapshot,
   hasLossAfterCalendarYear,
@@ -111,7 +111,7 @@ async function downloadDdReport(
   // (user-uploads RLS only allows own prefix for eudr-due-diligence paths).
   let storage = supabase
   try {
-    const { createServiceRoleClient } = await import('@/utils/supabase/admin')
+    const { createServiceRoleClient } = await import('@infra/supabase/admin')
     storage = createServiceRoleClient()
   } catch {
     /* keep caller client */

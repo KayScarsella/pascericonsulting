@@ -1,6 +1,6 @@
 'use client'
 
-import type { FscLogo } from '@/types/fsc'
+import type { FscLogo } from '@core/types/fsc'
 import { FscLogoRowActions } from '@/components/cloud-fsc/loghi/FscLogoRowActions'
 import { getFscLogoTypeLabel } from '@/lib/fsc/logos'
 import { Badge } from '@/components/ui/badge'

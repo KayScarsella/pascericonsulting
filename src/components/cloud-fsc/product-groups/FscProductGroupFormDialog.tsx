@@ -36,7 +36,7 @@ import type {
   FscCompanyProductGroupWithDetails,
   FscProductClaim,
   FscProductGroupCatalog,
-} from '@/types/fsc'
+} from '@core/types/fsc'
 
 type FscProductGroupFormDialogProps = {
   open: boolean

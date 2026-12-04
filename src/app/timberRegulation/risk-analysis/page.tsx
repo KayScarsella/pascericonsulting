@@ -1,8 +1,8 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { TIMBER_TOOL_ID } from "@core/constants"
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
-import { Database } from "@/types/supabase"
+import { Database } from "@core/types/supabase"
 import { redirect } from "next/navigation"
 import { ShieldAlert, FilePlus } from "lucide-react"
 import { Button } from "@/components/ui/button" 
@@ -58,7 +58,7 @@ export default async function RiskAnalysisPage({
       const { data: { user: actionUser } } = await supabaseAction.auth.getUser()
       if (!actionUser) redirect('/login')
 
-      const { getEffectiveToolUserId } = await import('@/lib/tool-impersonation')
+      const { getEffectiveToolUserId } = await import('@core/rbac/tool-impersonation')
       const effectiveUserId = await getEffectiveToolUserId(TIMBER_TOOL_ID)
 
       const { data: newSession, error: createError } = await supabaseAction

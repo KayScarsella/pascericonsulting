@@ -1,7 +1,7 @@
 import type { FscStorageOwnerType, FscStorageSlot } from '@/lib/fsc/file-service/policy'
 import { createFscFileService } from '@/lib/fsc/file-service/FscFileService'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
+import type { Database } from '@core/types/supabase'
 
 type DbClient = SupabaseClient<Database>
 

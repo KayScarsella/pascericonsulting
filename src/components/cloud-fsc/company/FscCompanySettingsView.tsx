@@ -13,7 +13,7 @@ import {
   type FscInviteLookupResult,
 } from '@/actions/fsc/members'
 import { updateFscCompany, type FscCompanyInput } from '@/actions/fsc/company'
-import type { FscCompany, FscCompanyMember, FscMemberType } from '@/types/fsc'
+import type { FscCompany, FscCompanyMember, FscMemberType } from '@core/types/fsc'
 import { fscMemberTypeLabel } from '@/lib/fsc/constants'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,7 +46,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 type SettingsSection = 'profile' | 'contacts' | 'address' | 'team'
 

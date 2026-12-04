@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import { FileText, FolderOpen } from 'lucide-react'
 import { FscCategoryPanel } from '@/components/cloud-fsc/documents/FscCategoryPanel'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 import {
   getFscModuleCategories,
   getFscModuleDefaultCategory,
@@ -11,7 +11,7 @@ import {
   isFscModuleCategorySlug,
   type FscDocumentModuleSlug,
 } from '@/lib/fsc/constants'
-import type { FscGestioneDocument } from '@/types/fsc'
+import type { FscGestioneDocument } from '@core/types/fsc'
 
 type FscDocumentsExplorerProps = {
   module: FscDocumentModuleSlug

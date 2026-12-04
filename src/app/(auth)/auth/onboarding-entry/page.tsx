@@ -9,7 +9,7 @@ import {
   getOnboardingEntryStateAction,
   type OnboardingEntryState,
 } from '@/actions/onboarding-entry'
-import { ONBOARDING_PORTAL_TICKET_TTL_DAYS } from '@/lib/constants'
+import { ONBOARDING_PORTAL_TICKET_TTL_DAYS } from '@core/constants'
 import { AuthBrandedShell } from '@/components/auth/AuthBrandedShell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'

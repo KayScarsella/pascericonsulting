@@ -1,5 +1,5 @@
 import { cache } from "react"
-import { getSessionContext } from "@/lib/session-context"
+import { getSessionContext } from "@core/session-context"
 
 export const isOnboardingComplete = cache(async (): Promise<boolean> => {
   const session = await getSessionContext()

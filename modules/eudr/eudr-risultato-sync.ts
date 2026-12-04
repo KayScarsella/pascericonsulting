@@ -1,6 +1,6 @@
 import { after } from "next/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { Database, Json } from "@/types/supabase"
+import type { Database, Json } from "@core/types/supabase"
 import {
   aoiGateStillFailing,
   applyAoiGateToEudrRiskResult,
@@ -13,7 +13,7 @@ import {
 } from "@/features/eudr-due-diligence/storage/loadDdLastRunFromStorage"
 import { computeEudrDdsOutcome, type EudrDdsResponseMaps } from "@/lib/eudr-dds-inputs"
 import type { RiskCalculationResult } from "@/lib/eudr-risk-calculator"
-import type { EudrDdsType } from "@/types/session"
+import type { EudrDdsType } from "@core/types/session"
 
 type FinalizeEudrSessionParams = {
   /** Must be created with cookies() before `after()` — not inside the callback. */

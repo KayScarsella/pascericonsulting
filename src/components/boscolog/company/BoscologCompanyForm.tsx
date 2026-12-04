@@ -10,7 +10,7 @@ import {
   uploadBoscologCompanyLogo,
   removeBoscologCompanyLogo,
 } from '@/actions/boscolog/company'
-import type { BoscologCompany, BoscologCompanyInput } from '@/types/boscolog'
+import type { BoscologCompany, BoscologCompanyInput } from '@core/types/boscolog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

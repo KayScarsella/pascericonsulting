@@ -1,8 +1,6 @@
-// src/lib/tool-auth.ts
 import { redirect } from "next/navigation"
 import { cache } from "react"
-import { isOnboardingComplete } from "@/lib/onboarding"
-import { getSessionContext } from "@/lib/session-context"
+import { getSessionContext } from "@core/session-context"
 
 // Definiamo i ruoli possibili in ordine di "potere"
 export type ToolRole = "admin" | "premium" | "tool" | "standard"
@@ -19,8 +17,7 @@ export const getToolAccess = cache(async (toolId: string) => {
     redirect("/auth/reset-password")
   }
 
-  const onboardingComplete = await isOnboardingComplete()
-  if (!onboardingComplete) {
+  if (!session.profile?.onboarding_completed) {
     redirect("/onboarding")
   }
 

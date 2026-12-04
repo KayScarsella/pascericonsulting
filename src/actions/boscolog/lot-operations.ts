@@ -1,12 +1,12 @@
 'use server'
 
-import { BOSCOLOG_TOOL_ID } from '@/lib/constants'
+import { BOSCOLOG_TOOL_ID } from '@core/constants'
 import {
   BOSCOLOG_MOVEMENT_TYPES,
   BOSCOLOG_PERMIT_TYPES,
 } from '@/lib/boscolog/catalog'
 import { calcMassBalance, calcTotals, calcTotalsBySpecies, type LotTotals, type MassBalanceResult, type SpeciesTotals } from '@/lib/boscolog/totals'
-import { getToolAccess } from '@/lib/tool-auth'
+import { getToolAccess } from '@core/rbac/tool-auth'
 import type {
   BoscologLotExit,
   BoscologLotExitInput,
@@ -16,8 +16,8 @@ import type {
   BoscologLotPermitInput,
   BoscologLotSpecies,
   BoscologLotSpeciesInput,
-} from '@/types/boscolog'
-import { createClient } from '@/utils/supabase/server'
+} from '@core/types/boscolog'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getBoscologCompanyContext } from '@/actions/boscolog/company'
 

@@ -4,10 +4,10 @@ import { getCurrentFscCompany } from '@/actions/fsc/company'
 import { FscLogoCreateButton } from '@/components/cloud-fsc/loghi/FscLogoCreateButton'
 import { FscLogosFilterBar } from '@/components/cloud-fsc/loghi/FscLogosFilterBar'
 import { FscLogosTable } from '@/components/cloud-fsc/loghi/FscLogosTable'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { getFscLogoTypeLabel } from '@/lib/fsc/logos'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { FscLogoType } from '@/types/fsc'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { FscLogoType } from '@core/types/fsc'
 
 type FscLogosListViewProps = {
   searchParams?: { q?: string; type?: string }

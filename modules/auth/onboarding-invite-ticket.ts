@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
-import { ONBOARDING_PORTAL_TICKET_TTL_DAYS } from '@/lib/constants'
+import type { Database } from '@core/types/supabase'
+import { ONBOARDING_PORTAL_TICKET_TTL_DAYS } from '@core/constants'
 
 function ticketsTable(admin: SupabaseClient<Database>) {
   return (admin as SupabaseClient).from('onboarding_invite_tickets')

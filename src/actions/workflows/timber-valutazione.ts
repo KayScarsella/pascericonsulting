@@ -1,10 +1,10 @@
 'use server'
 
-import { createClient } from '@/utils/supabase/server'
-import { TIMBER_TOOL_ID } from '@/lib/constants'
-import { SessionMetadata } from '@/types/session'
+import { createClient } from '@infra/supabase/server'
+import { TIMBER_TOOL_ID } from '@core/constants'
+import { SessionMetadata } from '@core/types/session'
 import { validateSessionAccess } from '@/actions/questions'
-import { TablesInsert, Json } from '@/types/supabase'
+import { TablesInsert, Json } from '@core/types/supabase'
 import {
   completeSessionAsExempt,
   extractNomeCommerciale,

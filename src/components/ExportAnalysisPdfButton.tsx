@@ -3,12 +3,12 @@
 import { useState } from 'react'
 import { FileDown, Loader2 } from 'lucide-react'
 import type { jsPDF } from 'jspdf'
-import type { RiskDetail } from '@/lib/risk-calculator'
+import type { RiskDetail } from '@core/risk-calculator'
 import {
   getEudrDdsPdfOutcomeLine,
   stripEudrDdsAppendix,
 } from '@/lib/eudr-dds-determination'
-import type { EudrDdsType } from '@/types/session'
+import type { EudrDdsType } from '@core/types/session'
 
 const DISCLAIMER_EUTR =
   "Il rapporto è stato generato tramite il portale timber tutor di Pasceri Consulting. La responsabilità della valutazione della trascurabilità del rischio ricade esclusivamente sull'operatore EUTR che utilizza tale strumento informatico."

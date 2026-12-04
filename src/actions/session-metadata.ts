@@ -2,10 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { validateSessionAccess } from '@/actions/questions'
-import { EUDR_TOOL_ID, TIMBER_TOOL_ID } from '@/lib/constants'
-import type { SessionMetadata } from '@/types/session'
-import type { Json } from '@/types/supabase'
-import { createClient } from '@/utils/supabase/server'
+import { EUDR_TOOL_ID, TIMBER_TOOL_ID } from '@core/constants'
+import type { SessionMetadata } from '@core/types/session'
+import type { Json } from '@core/types/supabase'
+import { createClient } from '@infra/supabase/server'
 
 export type SessionNomeField = 'nome_operazione' | 'nome_commerciale'
 

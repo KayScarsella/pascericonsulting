@@ -1,14 +1,14 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { TIMBER_TOOL_ID } from "@core/constants"
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
-import { Database } from "@/types/supabase"
+import { Database } from "@core/types/supabase"
 import { redirect } from "next/navigation"
 import { ShieldAlert, TreePine, FileText, ArrowLeft } from "lucide-react"
 import Link from "next/link"
 
 import { SectionList } from "@/components/questions/SectionList"
-import { mergeParentChildResponses } from '@/lib/logic-engine'
+import { mergeParentChildResponses } from '@core/logic-engine'
 import { processTimberValutazione, finalizeTimberAnalisi } from "@/actions/workflows"
 
 export default async function ValutazioneFinalePage({

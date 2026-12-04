@@ -1,8 +1,8 @@
 import type { EudrRisultatoDeferredData } from "@/lib/eudr-risultato-deferred-data"
-import { logRoutePerf } from "@/lib/perf-debug"
+import { logRoutePerf } from "@core/perf-debug"
 import type { DdLastRunSnapshot } from "@/features/eudr-due-diligence/aoiRiskGate"
 import type { RiskCalculationResult } from "@/lib/eudr-risk-calculator"
-import type { EudrDdsType } from "@/types/session"
+import type { EudrDdsType } from "@core/types/session"
 import { PDF_DISCLAIMERS } from "@/components/ExportAnalysisPdfButton"
 import { EudrRisultatoPdfButton } from "@/components/eudr/EudrRisultatoPdfButton"
 import {

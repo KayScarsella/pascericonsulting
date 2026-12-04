@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 export interface DataManagementColumn<T> {
   id: string

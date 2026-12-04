@@ -6,16 +6,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Check, CheckCircle2, Circle, ChevronsUpDown, Loader2, Plus, Trash2 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 import { Button } from "@/components/ui/button"
-import { QuestionConfig, QuestionType, AnswerValue } from "@/types/questions"
+import { QuestionConfig, QuestionType, AnswerValue } from "@core/types/questions"
 import { AsyncSelect } from "@/components/shared/AsyncSelect"
 import { toast } from "sonner" 
 import { SupplierManager } from "./SupplierManager"
-import { normalizeQuestionType, isYearValuesQuestionType } from "@/lib/question-type-utils"
+import { normalizeQuestionType, isYearValuesQuestionType } from "@core/question-type-utils"
 import { YearValuesInput } from "./YearValuesInput"
 
-import type { YearValueField } from "@/lib/year-values"
+import type { YearValueField } from "@core/year-values"
 
 export type { AnswerValue }
 

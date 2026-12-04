@@ -21,7 +21,7 @@ import {
 } from '@/lib/fsc/constants'
 import { uploadFscDocumentWithProgress } from '@/lib/fsc/documents-upload-client'
 import { validateFscDocumentFileMetadata } from '@/lib/fsc/documents-upload'
-import type { FscDocument } from '@/types/fsc'
+import type { FscDocument } from '@core/types/fsc'
 import { getFscDocumentActions } from './fsc-document-actions'
 
 export type FscDocumentFormMode = 'create' | 'edit' | 'newVersion'

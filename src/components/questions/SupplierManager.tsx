@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { Check, ChevronsUpDown, Loader2, Plus, Building2 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 import { Button } from "@/components/ui/button"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
 import { getSuppliers, createSupplier, SupplierFormData } from "@/actions/suppliers"
-import { Tables } from "@/types/supabase" // 🛠️ Importiamo la Row ufficiale di Supabase
+import { Tables } from "@core/types/supabase" // 🛠️ Importiamo la Row ufficiale di Supabase
 
 interface SupplierManagerProps {
   value: string | null

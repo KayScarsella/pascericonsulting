@@ -32,7 +32,7 @@ import {
   FSC_CONTROL_FREQUENCY_OPTIONS,
   FSC_PRODUCT_CLAIM_OPTIONS,
 } from '@/lib/fsc/partners'
-import type { FscProductClaim, FscSupplierWithDetails } from '@/types/fsc'
+import type { FscProductClaim, FscSupplierWithDetails } from '@core/types/fsc'
 
 type FscSupplierFormDialogProps = {
   open: boolean

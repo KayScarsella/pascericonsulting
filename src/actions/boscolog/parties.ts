@@ -1,10 +1,10 @@
 'use server'
 
-import { BOSCOLOG_TOOL_ID } from '@/lib/constants'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { BoscologParty, BoscologPartyInput, BoscologPartyRole } from '@/types/boscolog'
-import { BOSCOLOG_PARTY_ROLES } from '@/types/boscolog'
-import { createClient } from '@/utils/supabase/server'
+import { BOSCOLOG_TOOL_ID } from '@core/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { BoscologParty, BoscologPartyInput, BoscologPartyRole } from '@core/types/boscolog'
+import { BOSCOLOG_PARTY_ROLES } from '@core/types/boscolog'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getBoscologCompanyContext } from '@/actions/boscolog/company'
 

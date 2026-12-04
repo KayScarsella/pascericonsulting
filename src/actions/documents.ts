@@ -1,12 +1,12 @@
 "use server"
 
-import { getToolAccess } from "@/lib/tool-auth"
-import type { ToolRole } from "@/lib/tool-auth"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import type { ToolRole } from "@core/rbac/tool-auth"
 import {
   canAccessAllowedRoles,
   DEFAULT_ALLOWED_ROLES,
   normalizeAllowedRoles,
-} from "@/lib/tool-role-access"
+} from "@core/rbac/tool-role-access"
 import {
   assertStoragePathForTool,
   createDocumentSignedUrls,
@@ -18,9 +18,9 @@ import {
 } from "@/lib/documents-upload"
 import { touchDocuments } from "@/lib/documents-cache"
 import { revalidatePath } from "next/cache"
-import { createClient } from "@/utils/supabase/server"
+import { createClient } from "@infra/supabase/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { Database } from "@/types/supabase"
+import type { Database } from "@core/types/supabase"
 
 type AppRole = Database["public"]["Enums"]["app_role"]
 

@@ -4,7 +4,7 @@ import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { setActiveFscCompany } from '@/actions/fsc/company'
-import type { FscCompany } from '@/types/fsc'
+import type { FscCompany } from '@core/types/fsc'
 import {
   Select,
   SelectContent,

@@ -16,7 +16,7 @@ import {
   getFscProductClaimLabel,
   getFscControlFrequencyLabel,
 } from '@/lib/fsc/partners'
-import type { FscSupplierWithDetails } from '@/types/fsc'
+import type { FscSupplierWithDetails } from '@core/types/fsc'
 
 type FscSupplierDetailSheetProps = {
   supplier: FscSupplierWithDetails | null

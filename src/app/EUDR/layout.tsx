@@ -1,7 +1,7 @@
 import { Suspense } from "react"
-import { getToolAccess } from "@/lib/tool-auth"
-import { getToolImpersonation } from "@/lib/tool-impersonation"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { getToolImpersonation } from "@core/rbac/tool-impersonation"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { ToolImpersonationBanner } from "@/components/admin/ToolImpersonationBanner"
 // Importiamo solo NavItem per il tipo, NON le icone qui
 import { ToolNavbar, NavItem } from "@/components/ui/topBar"

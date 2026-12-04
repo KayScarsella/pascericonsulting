@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { Database } from "@/types/supabase"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import type { Database } from "@core/types/supabase"
+import { EUDR_TOOL_ID } from "@core/constants"
 
 /** FLEGT — same id as `questions` row in Supabase EUDR tool */
 export const EUDR_Q_FLEGT = "881c4918-ca7f-44ad-9c52-530de70b8add"

@@ -1,14 +1,14 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { createClient } from '@/utils/supabase/server'
-import { requireToolAdmin } from '@/lib/tool-auth'
+import { createClient } from '@infra/supabase/server'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
 import {
   clearToolImpersonationCookie,
   isImpersonationAllowedTool,
   setToolImpersonationCookie,
   toolHomePathForImpersonation,
-} from '@/lib/tool-impersonation'
+} from '@core/rbac/tool-impersonation'
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i

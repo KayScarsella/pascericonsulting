@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
+import type { Database } from '@core/types/supabase'
 
 export const FSC_DOCUMENT_SIGNED_URL_TTL_SEC = 3600
 

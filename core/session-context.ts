@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
 import { cache } from "react"
 import type { JwtPayload, User } from "@supabase/supabase-js"
-import type { Database } from "@/types/supabase"
+import type { Database } from "@core/types/supabase"
 
 export type SessionProfile = {
   full_name: string | null

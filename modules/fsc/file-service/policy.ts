@@ -1,3 +1,15 @@
+import type {
+  FscStorageObjectStatus,
+  FscStorageOwnerType,
+  FscStorageSlot,
+} from '@core/types/fsc-storage'
+
+export type {
+  FscStorageObjectStatus,
+  FscStorageOwnerType,
+  FscStorageSlot,
+} from '@core/types/fsc-storage'
+
 /**
  * Policy documentale FSC — decisioni architetturali (Fase Analisi).
  * - Version delete: solo versione corrente; catena storica eliminabile singolarmente.
@@ -23,10 +35,7 @@ export const FSC_STORAGE_OWNER_TYPES = {
   FSC_SUBCONTRACTOR_ATTACHMENT: 'fsc_subcontractor_attachment',
   FSC_ILO_ASSESSMENT: 'fsc_ilo_assessment',
   FSC_PRODUCT_GROUP_ADDENDUM: 'fsc_product_group_addendum',
-} as const
-
-export type FscStorageOwnerType =
-  (typeof FSC_STORAGE_OWNER_TYPES)[keyof typeof FSC_STORAGE_OWNER_TYPES]
+} as const satisfies Record<string, FscStorageOwnerType>
 
 export const FSC_STORAGE_SLOTS = {
   PRIMARY: 'primary',
@@ -34,13 +43,13 @@ export const FSC_STORAGE_SLOTS = {
   GRAPHIC: 'graphic',
   COMPILED_WORD: 'compiled_word',
   COMPILED_PDF: 'compiled_pdf',
-} as const
+} as const satisfies Record<string, FscStorageSlot>
 
-export type FscStorageSlot = (typeof FSC_STORAGE_SLOTS)[keyof typeof FSC_STORAGE_SLOTS]
-
-export type FscStorageObjectStatus =
-  | 'pending_upload'
-  | 'active'
-  | 'delete_pending'
-  | 'deleted'
-  | 'broken'
+/** Runtime status set aligned with `@core/types/fsc-storage`. */
+export const FSC_STORAGE_OBJECT_STATUSES = [
+  'pending_upload',
+  'active',
+  'delete_pending',
+  'deleted',
+  'broken',
+] as const satisfies readonly FscStorageObjectStatus[]

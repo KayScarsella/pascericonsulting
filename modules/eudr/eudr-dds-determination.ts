@@ -1,4 +1,4 @@
-import type { EudrDdsType } from '@/types/session'
+import type { EudrDdsType } from '@core/types/session'
 
 export type { EudrDdsType }
 

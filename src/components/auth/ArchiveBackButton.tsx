@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Archive } from "lucide-react"
 
-import { WP_ANALYSIS_ARCHIVE_URL } from "@/lib/constants"
+import { WP_ANALYSIS_ARCHIVE_URL } from "@core/constants"
 
 export function ArchiveBackButton() {
   return (

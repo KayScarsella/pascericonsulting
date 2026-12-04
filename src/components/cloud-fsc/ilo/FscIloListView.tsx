@@ -2,8 +2,8 @@ import { listFscIloAssessments } from '@/actions/fsc/ilo'
 import { getCurrentFscCompany } from '@/actions/fsc/company'
 import { FscIloAssessmentsTable } from '@/components/cloud-fsc/ilo/FscIloAssessmentsTable'
 import { FscIloCreateDialog } from '@/components/cloud-fsc/ilo/FscIloCreateDialog'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
-import { getToolAccess } from '@/lib/tool-auth'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
 
 export async function FscIloListView() {
   await getToolAccess(CLOUD_FSC_TOOL_ID)

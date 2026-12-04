@@ -15,7 +15,7 @@ import {
   getFscProductGroupDisplayName,
 } from '@/lib/fsc/product-groups'
 import { getFscProductClaimLabel } from '@/lib/fsc/partners'
-import type { FscCompanyProductGroupWithDetails } from '@/types/fsc'
+import type { FscCompanyProductGroupWithDetails } from '@core/types/fsc'
 
 type FscProductGroupDetailSheetProps = {
   group: FscCompanyProductGroupWithDetails | null

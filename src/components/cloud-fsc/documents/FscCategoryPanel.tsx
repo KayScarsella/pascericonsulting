@@ -20,7 +20,7 @@ import {
   getFscModuleCategoryLabel,
   type FscDocumentModuleSlug,
 } from '@/lib/fsc/constants'
-import type { FscGestioneDocument } from '@/types/fsc'
+import type { FscGestioneDocument } from '@core/types/fsc'
 import { getFscDocumentActions } from './fsc-document-actions'
 
 type FscCategoryPanelProps = {

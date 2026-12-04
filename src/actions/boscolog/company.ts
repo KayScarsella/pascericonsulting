@@ -1,14 +1,14 @@
 'use server'
 
-import { BOSCOLOG_TOOL_ID } from '@/lib/constants'
+import { BOSCOLOG_TOOL_ID } from '@core/constants'
 import { sanitizeDocumentFileName } from '@/lib/documents-upload'
-import { getToolAccess } from '@/lib/tool-auth'
+import { getToolAccess } from '@core/rbac/tool-auth'
 import type {
   BoscologCompany,
   BoscologCompanyInput,
   BoscologCompanyMember,
-} from '@/types/boscolog'
-import { createClient } from '@/utils/supabase/server'
+} from '@core/types/boscolog'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 
 const LOGO_MAX_BYTES = 200 * 1024

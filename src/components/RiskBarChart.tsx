@@ -1,6 +1,6 @@
 'use client'
 
-import type { RiskDetail } from "@/lib/risk-calculator"
+import type { RiskDetail } from "@core/risk-calculator"
 
 interface RiskBarChartProps {
     details: RiskDetail[]

@@ -1,18 +1,18 @@
 import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
-import { getToolAccess } from '@/lib/tool-auth'
+import { getToolAccess } from '@core/rbac/tool-auth'
 import {
   TOOL_IMPERSONATION_COOKIE,
   isImpersonationAllowedTool,
-} from '@/lib/tool-impersonation-shared'
-import type { Database } from '@/types/supabase'
+} from '@core/rbac/tool-impersonation-shared'
+import type { Database } from '@core/types/supabase'
 
 export {
   TOOL_IMPERSONATION_COOKIE,
   isImpersonationAllowedTool,
   toolHomePathForImpersonation,
-} from '@/lib/tool-impersonation-shared'
+} from '@core/rbac/tool-impersonation-shared'
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i

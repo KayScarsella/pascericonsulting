@@ -1,7 +1,7 @@
 'use server'
 
 import { getCurrentFscCompany } from '@/actions/fsc/company'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import {
   getFscModulePath,
   isFscModuleCategorySlug,
@@ -18,9 +18,9 @@ import {
   FSC_STORAGE_SLOTS,
 } from '@/lib/fsc/file-service'
 import { fscResolveStoragePaths } from '@/lib/fsc/file-service/resolve'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { FscDocument, FscGestioneDocument } from '@/types/fsc'
-import { createClient } from '@/utils/supabase/server'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { FscDocument, FscGestioneDocument } from '@core/types/fsc'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 
 const FSC_ENTE_MIN_YEAR = 2000

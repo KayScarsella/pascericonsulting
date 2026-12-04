@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Copy, Plus, Trash2 } from 'lucide-react'
 import { deleteBoscologLot, duplicateBoscologLot } from '@/actions/boscolog/lots'
-import type { BoscologLot, BoscologParty } from '@/types/boscolog'
+import type { BoscologLot, BoscologParty } from '@core/types/boscolog'
 import {
   BOSCOLOG_MODES,
   BOSCOLOG_PRODUCT_TYPES,

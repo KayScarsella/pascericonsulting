@@ -7,7 +7,7 @@ import {
   type EudrCachedResponse,
   type EudrCachedSection,
 } from "@/lib/eudr-cache"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { EUDR_PREFILL_VERSION } from "@/lib/eudr-question-ids"
 import { redirect } from "next/navigation"
 import { ShieldAlert, TreePine, FileText, ArrowLeft } from "lucide-react"
@@ -18,7 +18,7 @@ import { SectionList } from "@/components/questions/SectionList"
 import { processEudrValutazione, finalizeEudrAnalisi } from "@/actions/workflows"
 import { resolveEudrWorkflowState } from "@/lib/eudr-workflow-state"
 import { materializeEudrFinalPrefillForSession } from "@/actions/workflows/eudr-prefill"
-import type { SessionMetadata } from "@/types/session"
+import type { SessionMetadata } from "@core/types/session"
 
 export default async function EudrValutazioneFinalePage({
   searchParams,

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { formDataToTemplateContext } from '@/lib/fsc/ilo/template-map.v1'
 import { responsesToExportContext } from '@/lib/fsc/ilo/template-map.v1.2'
-import type { Tables } from '@/types/supabase'
+import type { Tables } from '@core/types/supabase'
 
 const TAGGED_TEMPLATE_PATH = path.join(
   process.cwd(),

@@ -17,7 +17,7 @@ import {
   updateFscGestioneMetadata,
 } from '@/actions/fsc/documents'
 import type { FscDocumentModuleSlug, FscGestioneCategorySlug } from '@/lib/fsc/constants'
-import type { FscDocument } from '@/types/fsc'
+import type { FscDocument } from '@core/types/fsc'
 
 export type FscDocumentUploadInput = {
   category: string

@@ -4,7 +4,7 @@ import { AuthBrandedShell } from '@/components/auth/AuthBrandedShell'
 import { AuthCallbackDebugHint } from '@/components/auth/AuthCallbackDebugHint'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { AUTH_EMAIL_OTP_EXPIRATION_HINT } from '@/lib/constants'
+import { AUTH_EMAIL_OTP_EXPIRATION_HINT } from '@core/constants'
 
 export default function InvitoNonValidoPage() {
   return (

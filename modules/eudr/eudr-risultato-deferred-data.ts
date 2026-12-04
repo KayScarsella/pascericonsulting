@@ -1,4 +1,4 @@
-import { createClient } from "@/utils/supabase/server"
+import { createClient } from "@infra/supabase/server"
 import { getEudrPdfSections } from "@/lib/eudr-pdf-sections"
 import {
   alignReportGateWithSnapshot,
@@ -17,14 +17,14 @@ import {
   computeEudrDdsOutcome,
   type EudrDdsResponseMaps,
 } from "@/lib/eudr-dds-inputs"
-import type { EudrDdsType } from "@/types/session"
+import type { EudrDdsType } from "@core/types/session"
 import {
   EUDR_SCORED_QUESTIONS,
   getEudrLabelForRaw,
   type RiskCalculationResult,
 } from "@/lib/eudr-risk-calculator"
-import type { QuestionConfig, YearValuesQuestionConfig } from "@/types/questions"
-import { resolveQuestionDisplayAnswer } from "@/lib/question-answer-display"
+import type { QuestionConfig, YearValuesQuestionConfig } from "@core/types/questions"
+import { resolveQuestionDisplayAnswer } from "@core/question-answer-display"
 import type { DdPdfPayload } from "@/components/ExportAnalysisPdfButton"
 import type { SectionForPdf } from "@/components/ExportAnalysisPdfButton"
 
@@ -443,7 +443,7 @@ export async function loadEudrRisultatoDeferredData(
 
       let storageClient = supabase
       try {
-        const { createServiceRoleClient } = await import("@/utils/supabase/admin")
+        const { createServiceRoleClient } = await import("@infra/supabase/admin")
         storageClient = createServiceRoleClient()
       } catch {
         /* anon/session client — may fail across user folders due to RLS */

@@ -1,5 +1,5 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { ToolNotificationsFeed } from "@/components/notifications/ToolNotificationsFeed"
 
 export default async function EUDRHomePage() {

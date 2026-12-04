@@ -9,10 +9,10 @@ import {
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
 import { FileArchive, Edit } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { finalOutcomeIsNegative } from "@/lib/final-outcome"
+import { cn } from "@core/utils"
+import { finalOutcomeIsNegative } from "@core/final-outcome"
 import { deleteRecords } from "@/actions/actions"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { EditableSessionName } from "@/components/sessions/EditableSessionName"
 
 export type EudrSessionMetadata = {

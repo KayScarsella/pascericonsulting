@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
+import type { Database } from '@core/types/supabase'
 
 const TEMPLATE_VERSION = '2026-04-10-v1'
 const LOG_PREFIX = '[tool-access-email]'

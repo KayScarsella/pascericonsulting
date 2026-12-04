@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Building2, User } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 type FscSettingsModuleNavProps = {
   showCompany: boolean
