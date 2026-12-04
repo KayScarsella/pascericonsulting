@@ -4,7 +4,7 @@ import type { DdLastRunSnapshot } from "@/features/eudr-due-diligence/aoiRiskGat
 import type { RiskCalculationResult } from "@/lib/eudr-risk-calculator"
 import type { EudrDdsType } from "@core/types/session"
 import { PDF_DISCLAIMERS } from "@/components/ExportAnalysisPdfButton"
-import { EudrRisultatoPdfButton } from "@/components/eudr/EudrRisultatoPdfButton"
+import { RisultatoPdfButton } from "@/components/shared/RisultatoPdfButton"
 import {
   EudrRisultatoOutcomeSections,
   toEudrRisultatoOutcomeView,
@@ -65,7 +65,7 @@ function EudrRisultatoPdfActions({
 
   return (
     <div className="flex flex-wrap items-center gap-3 mb-10">
-      <EudrRisultatoPdfButton
+      <RisultatoPdfButton
         variant="EUDR"
         nomeOperazione={nomeOperazione}
         userProfile={userProfile}

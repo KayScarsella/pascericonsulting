@@ -19,8 +19,9 @@ const ExportAnalysisPdfButton = dynamic(
   }
 )
 
-export type TimberRisultatoPdfButtonProps = ComponentProps<typeof ExportAnalysisPdfButton>
+export type RisultatoPdfButtonProps = ComponentProps<typeof ExportAnalysisPdfButton>
 
-export function TimberRisultatoPdfButton(props: TimberRisultatoPdfButtonProps) {
+/** Shared lazy wrapper around ExportAnalysisPdfButton (EUDR + Timber). */
+export function RisultatoPdfButton(props: RisultatoPdfButtonProps) {
   return <ExportAnalysisPdfButton {...props} />
 }

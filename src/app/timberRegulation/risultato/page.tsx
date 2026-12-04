@@ -11,7 +11,7 @@ import { calculateRisk, RiskCalculationResult, RISK_THRESHOLD, SCORED_QUESTIONS,
 import { RiskBarChart } from "@/components/RiskBarChart"
 import { MitigationHistorySection } from "@/components/MitigationHistorySection"
 import { PDF_DISCLAIMERS } from "@/components/ExportAnalysisPdfButton"
-import { TimberRisultatoPdfButton } from "@/components/timber/TimberRisultatoPdfButton"
+import { RisultatoPdfButton } from "@/components/shared/RisultatoPdfButton"
 import type { QuestionConfig, YearValuesQuestionConfig } from "@core/types/questions"
 import { resolveQuestionDisplayAnswer } from "@core/question-answer-display"
 
@@ -474,7 +474,7 @@ export default async function RisultatoPage({
 
       {/* PDF export: complete analysis with all questions */}
       <div className="flex flex-wrap items-center gap-3 mb-10">
-        <TimberRisultatoPdfButton
+        <RisultatoPdfButton
           variant="EUTR"
           nomeOperazione={nomeOperazione}
           userProfile={userProfile}

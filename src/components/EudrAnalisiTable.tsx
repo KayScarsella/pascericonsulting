@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
 import {
   DataManagementTable,
   type DataManagementColumn,
@@ -14,6 +13,7 @@ import { finalOutcomeIsNegative } from "@core/final-outcome"
 import { deleteRecords } from "@/actions/actions"
 import { EUDR_TOOL_ID } from "@core/constants"
 import { EditableSessionName } from "@/components/sessions/EditableSessionName"
+import { useSearchParamState } from "@/components/shared/useSearchParamState"
 
 export type EudrSessionMetadata = {
   nome_operazione?: string
@@ -44,22 +44,12 @@ export interface EudrAnalisiTableProps {
 }
 
 export function EudrAnalisiTable({ data, page, totalPages, isAdmin }: EudrAnalisiTableProps) {
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const { searchParams, pushParams, router } = useSearchParamState("/EUDR/search")
   const [currentTime] = useState(() => Date.now())
   const filterEsito = searchParams.get("esito") ?? "all"
   const q = searchParams.get("q") ?? ""
   const sortField = searchParams.get("sort") ?? "created_at"
   const sortDir = (searchParams.get("dir") === "asc" ? "asc" : "desc") as "asc" | "desc"
-
-  const pushParams = (next: Record<string, string | null | undefined>) => {
-    const sp = new URLSearchParams(searchParams.toString())
-    for (const [k, v] of Object.entries(next)) {
-      if (v == null || v === "") sp.delete(k)
-      else sp.set(k, v)
-    }
-    router.push(`/EUDR/search?${sp.toString()}`)
-  }
 
   const handleSort = (field: string) => {
     const nextDir = sortField === field ? (sortDir === "asc" ? "desc" : "asc") : "asc"
