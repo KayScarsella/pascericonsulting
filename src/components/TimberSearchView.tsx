@@ -1,7 +1,6 @@
 'use client'
 
 import dynamic from "next/dynamic"
-import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import type { DataManagementColumn } from "@/components/admin/DataManagementTable"
 import { deleteRecords } from "@/actions/actions"
@@ -10,6 +9,7 @@ import { cn } from "@core/utils"
 import type { AssessmentSessionRow } from "@/components/TimberAnalisiTable"
 import { normalizeTimberSearchTab, resolveTimberVerificheActionUrl } from "@/lib/timber-search-routing"
 import { SearchTabSkeleton } from "@/components/search/SearchTabSkeleton"
+import { useSearchParamState } from "@/components/shared/useSearchParamState"
 
 const TimberAnalisiTable = dynamic(
   () =>
@@ -83,8 +83,7 @@ export function TimberSearchView({
   totalPagesV,
   isAdmin,
 }: TimberSearchViewProps) {
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const { searchParams, pushParams, router } = useSearchParamState('/timberRegulation/search')
   const normalizedTab = normalizeTimberSearchTab(tab)
   const isAnalisi = normalizedTab !== 'verifiche'
 
@@ -93,15 +92,6 @@ export function TimberSearchView({
   const vq = searchParams.get('vq') ?? ''
   const vsort = searchParams.get('vsort') ?? 'created_at'
   const vdir = (searchParams.get('vdir') === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc'
-
-  const pushParams = (next: Record<string, string | null | undefined>) => {
-    const sp = new URLSearchParams(searchParams.toString())
-    for (const [k, v] of Object.entries(next)) {
-      if (v == null || v === '') sp.delete(k)
-      else sp.set(k, v)
-    }
-    router.push(`/timberRegulation/search?${sp.toString()}`)
-  }
 
   const handleVerificheSort = (field: string) => {
     const nextDir = vsort === field ? (vdir === 'asc' ? 'desc' : 'asc') : 'asc'
