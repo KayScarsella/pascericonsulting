@@ -25,8 +25,8 @@ import {
   getDownloadUrls,
   prepareDocumentUpload,
 } from "@/actions/documents"
-import { uploadDocumentWithProgress } from "@/lib/documents-upload-client"
-import { validateDocumentFileMetadata } from "@/lib/documents-upload"
+import { uploadDocumentWithProgress } from "@modules/documents/documents-upload-client"
+import { validateDocumentFileMetadata } from "@modules/documents/documents-upload"
 import { Database } from "@core/types/supabase"
 // Tipo derivato direttamente dal DB
 export type DocItem = Database['public']['Tables']['documents']['Row']

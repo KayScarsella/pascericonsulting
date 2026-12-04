@@ -37,11 +37,22 @@ const AUTH_MODULE_LIB_SHIMS = [
   "@/lib/auth-callback-debug",
 ];
 
+/** Legacy `@/lib/*` shims that re-exported modules/documents — use `@modules/documents/*`. */
+const DOCUMENTS_MODULE_LIB_SHIMS = [
+  "@/lib/documents-cache",
+  "@/lib/documents-download",
+  "@/lib/documents-upload",
+  "@/lib/documents-upload-client",
+];
+
 const preferCoreInfraMessage =
   "Import from @core/* or @infra/* instead of legacy core/infra shims.";
 
 const preferModulesAuthMessage =
   "Import from @modules/auth/* instead of legacy modules/auth shims.";
+
+const preferModulesDocumentsMessage =
+  "Import from @modules/documents/* instead of legacy modules/documents shims.";
 
 const noModulesFromPlatformMessage =
   "core/ and infra/ must not import modules (or module shims).";
@@ -54,6 +65,10 @@ const restrictedLegacyShimPaths = [
   ...AUTH_MODULE_LIB_SHIMS.map((name) => ({
     name,
     message: preferModulesAuthMessage,
+  })),
+  ...DOCUMENTS_MODULE_LIB_SHIMS.map((name) => ({
+    name,
+    message: preferModulesDocumentsMessage,
   })),
 ];
 

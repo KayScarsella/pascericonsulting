@@ -6,7 +6,7 @@ import {
   normalizeAllowedRoles,
 } from "@core/rbac/tool-role-access"
 import { FileExplorer, type DocItem } from "@/components/ui/fileExplorer"
-import { getCachedDocumentsListing } from "@/lib/documents-cache"
+import { getCachedDocumentsListing } from "@modules/documents/documents-cache"
 import { logRoutePerf } from "@core/perf-debug"
 import { createServiceRoleClient } from "@infra/supabase/admin"
 import { PremiumFolderUpsell } from "@/components/documents/PremiumFolderUpsell"
