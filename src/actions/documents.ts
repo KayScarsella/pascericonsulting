@@ -11,12 +11,12 @@ import {
   assertStoragePathForTool,
   createDocumentSignedUrls,
   DOCUMENT_SIGNED_URL_TTL_SEC,
-} from "@/lib/documents-download"
+} from "@modules/documents/documents-download"
 import {
   buildDocumentStoragePath,
   validateDocumentFileMetadata,
-} from "@/lib/documents-upload"
-import { touchDocuments } from "@/lib/documents-cache"
+} from "@modules/documents/documents-upload"
+import { touchDocuments } from "@modules/documents/documents-cache"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@infra/supabase/server"
 import type { SupabaseClient } from "@supabase/supabase-js"

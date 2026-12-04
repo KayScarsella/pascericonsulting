@@ -5,7 +5,7 @@ import { cookies } from 'next/headers'
 import { Database } from '@core/types/supabase'
 import { UserService } from '@/actions/UserService'
 import { requireToolAdmin } from '@core/rbac/tool-auth'
-import { touchDocuments } from '@/lib/documents-cache'
+import { touchDocuments } from '@modules/documents/documents-cache'
 import { createServiceRoleClient } from '@infra/supabase/admin'
 import { deleteRecords } from '@/actions/actions'
 
