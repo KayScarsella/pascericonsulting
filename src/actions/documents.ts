@@ -1,6 +1,6 @@
 "use server"
 
-import { getToolAccess } from "@core/rbac/tool-auth"
+import { assertToolAccess, assertToolAdmin } from "@core/rbac/tool-auth"
 import type { ToolRole } from "@core/rbac/tool-auth"
 import {
   canAccessAllowedRoles,
@@ -29,11 +29,11 @@ async function getSupabase() {
 }
 
 async function requireDocumentAdmin(toolId: string) {
-  const { role, userId } = await getToolAccess(toolId)
-  if (role !== "admin") return { error: "Non autorizzato: servono permessi admin" as const }
+  const auth = await assertToolAdmin(toolId)
+  if (!auth.ok) return { error: auth.error as string }
 
   const supabase = await getSupabase()
-  return { supabase, user: { id: userId } }
+  return { supabase, user: { id: auth.data.userId } }
 }
 
 const DOCUMENTS_STORAGE_REMOVE_CHUNK = 200
@@ -104,8 +104,8 @@ export async function createFolder(
   pathRevalidate: string,
   allowedRoles: ToolRole[] = DEFAULT_ALLOWED_ROLES
 ) {
-  const { role } = await getToolAccess(toolId)
-  if (role !== "admin") return { error: "Non autorizzato: servono permessi admin" }
+  const auth = await assertToolAdmin(toolId)
+  if (!auth.ok) return { error: auth.error }
 
   const supabase = await getSupabase()
   const effective = await resolveEffectiveAllowedRoles(
@@ -318,8 +318,8 @@ export async function abortDocumentUpload(toolId: string, storagePath: string) {
 }
 
 export async function deleteItem(id: string, toolId: string, pathRevalidate: string) {
-  const { role } = await getToolAccess(toolId)
-  if (role !== "admin") return { error: "Non autorizzato" }
+  const auth = await assertToolAdmin(toolId)
+  if (!auth.ok) return { error: auth.error }
 
   const supabase = await getSupabase()
 
@@ -366,8 +366,8 @@ export async function deleteItem(id: string, toolId: string, pathRevalidate: str
  * Richiede accesso al tool; il path deve essere sotto `{toolId}/`.
  */
 export async function getDownloadUrl(storagePath: string, toolId: string) {
-  const { role } = await getToolAccess(toolId)
-  if (!role) return { error: "Accesso negato al tool" }
+  const auth = await assertToolAccess(toolId)
+  if (!auth.ok) return { error: "Accesso negato al tool" }
 
   try {
     assertStoragePathForTool(storagePath, toolId)
@@ -376,7 +376,12 @@ export async function getDownloadUrl(storagePath: string, toolId: string) {
   }
 
   const supabase = await getSupabase()
-  const access = await assertDocumentDownloadAccess(supabase, storagePath, toolId, role)
+  const access = await assertDocumentDownloadAccess(
+    supabase,
+    storagePath,
+    toolId,
+    auth.data.role
+  )
   if (access.error) return { error: access.error }
 
   const { data, error } = await supabase.storage
@@ -389,8 +394,11 @@ export async function getDownloadUrl(storagePath: string, toolId: string) {
 
 /** Batch signed URLs — 1 query ACL + 1 batch Storage (es. download multiplo). */
 export async function getDownloadUrls(storagePaths: string[], toolId: string) {
-  const { role } = await getToolAccess(toolId)
-  if (!role) return { error: "Accesso negato al tool", urls: {} as Record<string, string> }
+  const auth = await assertToolAccess(toolId)
+  if (!auth.ok) {
+    return { error: "Accesso negato al tool", urls: {} as Record<string, string> }
+  }
+  const { role } = auth.data
 
   const validPaths = storagePaths.filter((path) => {
     try {

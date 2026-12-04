@@ -1,29 +1,58 @@
 import { redirect } from "next/navigation"
 import { cache } from "react"
+import { err, ok, type ActionResult } from "@core/action-result"
 import { getSessionContext } from "@core/session-context"
 
 // Definiamo i ruoli possibili in ordine di "potere"
 export type ToolRole = "admin" | "premium" | "tool" | "standard"
 
-// Questa funzione è "cachata": deduplica le richieste nello stesso rendering
-export const getToolAccess = cache(async (toolId: string) => {
+export type ToolAccess = {
+  role: ToolRole
+  userId: string
+  isToolActive: boolean
+}
+
+type ToolAccessDenial = {
+  ok: false
+  redirectTo: "/login" | "/auth/reset-password" | "/onboarding" | "/landingPage"
+  error: string
+}
+
+type ToolAccessLookup = { ok: true; access: ToolAccess } | ToolAccessDenial
+
+/**
+ * Shared session + tool_access lookup. No redirect — callers decide
+ * (RSC → redirect via getToolAccess; actions → ActionResult via assert*).
+ */
+const lookupToolAccess = cache(async (toolId: string): Promise<ToolAccessLookup> => {
   const session = await getSessionContext()
   if (!session) {
-    redirect("/login")
+    return {
+      ok: false,
+      redirectTo: "/login",
+      error: "Non autenticato",
+    }
   }
 
   // Enforced here so proxy can skip the profiles round-trip on tool routes.
   if (session.profile?.must_reset_password) {
-    redirect("/auth/reset-password")
+    return {
+      ok: false,
+      redirectTo: "/auth/reset-password",
+      error: "Devi reimpostare la password",
+    }
   }
 
   if (!session.profile?.onboarding_completed) {
-    redirect("/onboarding")
+    return {
+      ok: false,
+      redirectTo: "/onboarding",
+      error: "Completa l'onboarding per continuare",
+    }
   }
 
   const { user, supabase } = session
 
-  // 2. Verifica ruolo e stato tool (inactive = anteprima; accesso per chi ha tool_access)
   const { data: access, error } = await supabase
     .from("tool_access")
     .select(
@@ -39,7 +68,11 @@ export const getToolAccess = cache(async (toolId: string) => {
     .single()
 
   if (error || !access) {
-    redirect("/landingPage")
+    return {
+      ok: false,
+      redirectTo: "/landingPage",
+      error: "Accesso non autorizzato a questo tool",
+    }
   }
 
   const tool = access.tools as { is_active: boolean | null } | null
@@ -47,16 +80,61 @@ export const getToolAccess = cache(async (toolId: string) => {
   const role = access.role as ToolRole
 
   return {
-    role,
-    userId: user.id,
-    isToolActive,
+    ok: true,
+    access: {
+      role,
+      userId: user.id,
+      isToolActive,
+    },
   }
 })
 
-/** Throws if user is not admin for the tool (for server actions that return { error } instead of redirect). */
-export async function requireToolAdmin(toolId: string): Promise<void> {
-  const { role } = await getToolAccess(toolId)
-  if (role !== "admin") {
-    throw new Error("Non autorizzato: servono permessi admin")
+/**
+ * RSC layouts/pages: cached access check with redirect on denial.
+ * Do not use inside server actions that should return `{ error }` / ActionResult.
+ */
+export const getToolAccess = cache(async (toolId: string): Promise<ToolAccess> => {
+  const result = await lookupToolAccess(toolId)
+  if (!result.ok) {
+    redirect(result.redirectTo)
   }
+  return result.access
+})
+
+/**
+ * Pure access check for server actions — never redirects.
+ */
+export async function assertToolAccess(
+  toolId: string
+): Promise<ActionResult<ToolAccess>> {
+  const result = await lookupToolAccess(toolId)
+  if (!result.ok) return err(result.error)
+  return ok(result.access)
+}
+
+/**
+ * Pure admin check for server actions — never redirects.
+ */
+export async function assertToolAdmin(
+  toolId: string
+): Promise<ActionResult<ToolAccess>> {
+  const access = await assertToolAccess(toolId)
+  if (!access.ok) return access
+  if (access.data.role !== "admin") {
+    return err("Non autorizzato: servono permessi admin")
+  }
+  return access
+}
+
+/**
+ * Throws if user is not admin for the tool.
+ * Prefer `assertToolAdmin` when the action returns ActionResult / `{ error }`.
+ * Does not redirect (unlike getToolAccess).
+ */
+export async function requireToolAdmin(toolId: string): Promise<ToolAccess> {
+  const result = await assertToolAdmin(toolId)
+  if (!result.ok) {
+    throw new Error(result.error)
+  }
+  return result.data
 }

@@ -2,7 +2,7 @@
 
 import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { createFscFileService } from '@/lib/fsc/file-service'
-import { getToolAccess } from '@core/rbac/tool-auth'
+import { assertToolAdmin } from '@core/rbac/tool-auth'
 import { createClient } from '@infra/supabase/server'
 
 /** Manually triggers FSC storage reconciliation (admin or cron via service_role). */
@@ -12,9 +12,15 @@ export async function processFscStorageReconciliation(): Promise<{
   outboxProcessed?: number
   error?: string
 }> {
-  const { role } = await getToolAccess(CLOUD_FSC_TOOL_ID)
-  if (role !== 'admin') {
-    return { success: false, error: 'Non autorizzato' }
+  const auth = await assertToolAdmin(CLOUD_FSC_TOOL_ID)
+  if (!auth.ok) {
+    return {
+      success: false,
+      error:
+        auth.error === 'Non autorizzato: servono permessi admin'
+          ? 'Non autorizzato'
+          : auth.error,
+    }
   }
 
   const supabase = await createClient()

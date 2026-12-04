@@ -1,7 +1,7 @@
 'use server'
 
 import { CLOUD_FSC_TOOL_ID } from '@core/constants'
-import { getToolAccess, requireToolAdmin } from '@core/rbac/tool-auth'
+import { assertToolAdmin } from '@core/rbac/tool-auth'
 import { createServiceRoleClient } from '@infra/supabase/admin'
 
 /** Manually triggers FSC alert queue processing (admin or cron). */
@@ -10,9 +10,15 @@ export async function processFscAlerts(): Promise<{
   processed?: number
   error?: string
 }> {
-  const { role } = await getToolAccess(CLOUD_FSC_TOOL_ID)
-  if (role !== 'admin') {
-    return { success: false, error: 'Solo admin tool' }
+  const auth = await assertToolAdmin(CLOUD_FSC_TOOL_ID)
+  if (!auth.ok) {
+    return {
+      success: false,
+      error:
+        auth.error === 'Non autorizzato: servono permessi admin'
+          ? 'Solo admin tool'
+          : auth.error,
+    }
   }
 
   const admin = createServiceRoleClient()
@@ -60,9 +66,12 @@ function isFscExpiryEmailPayload(value: unknown): value is FscExpiryEmailTrigger
 export async function triggerFscExpiryEmailsNowAction(
   daysAhead = 30
 ): Promise<FscExpiryEmailTriggerResult> {
-  try {
-    await requireToolAdmin(CLOUD_FSC_TOOL_ID)
+  const auth = await assertToolAdmin(CLOUD_FSC_TOOL_ID)
+  if (!auth.ok) {
+    return { success: false, error: auth.error }
+  }
 
+  try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
     if (!supabaseUrl || !serviceKey) {
