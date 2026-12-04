@@ -8,6 +8,6 @@ alwaysApply: false
 
 - Onboarding invite ticket/access status, auth callback debug helpers.
 - Connectivity helpers: `infra/auth/**`, email: `infra/email/resend-api.ts`.
-- Shim: `src/lib/onboarding*`, `src/lib/auth-callback-debug*` → edit `modules/auth/`.
+- Import via `@modules/auth/*` only — `src/lib/onboarding*` / `auth-callback-debug*` shims removed in PR #4.
 - Routes stay in `src/app/(auth)/**`; actions: `src/actions/auth.ts`, `invite.ts`, `onboarding-entry.ts`.
 - Invites: Resend only — do not switch to Supabase invite mail.

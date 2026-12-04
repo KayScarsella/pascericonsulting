@@ -29,11 +29,33 @@ const CORE_INFRA_LIB_SHIMS = [
   "@/lib/site-url-for-auth",
 ];
 
+/** Legacy `@/lib/*` shims that re-exported modules/auth — use `@modules/auth/*`. */
+const AUTH_MODULE_LIB_SHIMS = [
+  "@/lib/onboarding",
+  "@/lib/onboarding-invite-ticket",
+  "@/lib/onboarding-invite-access-status",
+  "@/lib/auth-callback-debug",
+];
+
 const preferCoreInfraMessage =
   "Import from @core/* or @infra/* instead of legacy core/infra shims.";
 
+const preferModulesAuthMessage =
+  "Import from @modules/auth/* instead of legacy modules/auth shims.";
+
 const noModulesFromPlatformMessage =
   "core/ and infra/ must not import modules (or module shims).";
+
+const restrictedLegacyShimPaths = [
+  ...CORE_INFRA_LIB_SHIMS.map((name) => ({
+    name,
+    message: preferCoreInfraMessage,
+  })),
+  ...AUTH_MODULE_LIB_SHIMS.map((name) => ({
+    name,
+    message: preferModulesAuthMessage,
+  })),
+];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -52,10 +74,7 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          paths: CORE_INFRA_LIB_SHIMS.map((name) => ({
-            name,
-            message: preferCoreInfraMessage,
-          })),
+          paths: restrictedLegacyShimPaths,
           patterns: [
             {
               group: ["@/types/*"],
@@ -76,10 +95,7 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          paths: CORE_INFRA_LIB_SHIMS.map((name) => ({
-            name,
-            message: preferCoreInfraMessage,
-          })),
+          paths: restrictedLegacyShimPaths,
           patterns: [
             {
               group: [

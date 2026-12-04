@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { readAuthCallbackDebug, type AuthCallbackDebugInfo } from '@/lib/auth-callback-debug'
+import { readAuthCallbackDebug, type AuthCallbackDebugInfo } from '@modules/auth/auth-callback-debug'
 
 /**
  * Shown to admins/support on invito-non-valido when a recent callback attempt was recorded.
