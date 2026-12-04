@@ -7,7 +7,7 @@ import {
   recordOnboardingMagiclinkMint,
   recordOnboardingPortalView,
   resolveOnboardingPortalTicket,
-} from '@/lib/onboarding-invite-ticket'
+} from '@modules/auth/onboarding-invite-ticket'
 import { createServiceRoleClient } from '@infra/supabase/admin'
 
 export type OnboardingEntryState =

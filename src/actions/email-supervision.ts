@@ -8,8 +8,8 @@ import {
   resendEventLabelIt,
   type InviteEmailIndexEntry,
 } from '@infra/email/resend-api'
-import { deriveOnboardingInviteAccessStatus } from '@/lib/onboarding-invite-access-status'
-import type { InviteAccessStatusKey } from '@/lib/onboarding-invite-access-status'
+import { deriveOnboardingInviteAccessStatus } from '@modules/auth/onboarding-invite-access-status'
+import type { InviteAccessStatusKey } from '@modules/auth/onboarding-invite-access-status'
 import { createServiceRoleClient } from '@infra/supabase/admin'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@core/types/supabase'

@@ -5,7 +5,7 @@ import {
   sendPendingInviteActionLinkViaResend,
 } from '@core/rbac/tool-access-notify'
 import { createOnboardingPortalLinkForUser } from '@/actions/onboarding-entry'
-import { attachResendEmailToActiveTicket } from '@/lib/onboarding-invite-ticket'
+import { attachResendEmailToActiveTicket } from '@modules/auth/onboarding-invite-ticket'
 import { resolveAuthUserIdByEmail } from '@infra/auth/resolve-auth-user-by-email'
 import { touchEmailSupervisionCache } from '@/actions/email-supervision'
 import { requireToolAdmin } from '@core/rbac/tool-auth'

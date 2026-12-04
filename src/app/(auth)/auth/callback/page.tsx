@@ -10,7 +10,7 @@ import {
   isInviteCallbackOtpType,
   persistAuthCallbackDebug,
   type InviteCallbackOtpType,
-} from '@/lib/auth-callback-debug'
+} from '@modules/auth/auth-callback-debug'
 
 export default function AuthCallbackPage() {
   const router = useRouter()
