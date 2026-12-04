@@ -4,7 +4,7 @@ import {
   isJsonAnswerQuestionType,
   isQuestionAnsweredByType,
   normalizeQuestionType,
-} from "@/lib/question-type-utils"
+} from "@core/question-type-utils"
 
 test("normalizeQuestionType trims and normalizes aliases", () => {
   assert.equal(normalizeQuestionType(" year_values "), "year_values")

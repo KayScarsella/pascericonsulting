@@ -1,8 +1,8 @@
-import { getToolAccess } from '@/lib/tool-auth'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { getFscCompanyContext } from '@/actions/fsc/company'
 import { FscCompanySetupForm } from '@/components/cloud-fsc/company/FscCompanySetupForm'
-import { createClient } from '@/utils/supabase/server'
+import { createClient } from '@infra/supabase/server'
 import { redirect } from 'next/navigation'
 
 export default async function CloudFscSetupPage() {

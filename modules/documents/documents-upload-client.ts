@@ -1,4 +1,4 @@
-import { createClient } from "@/utils/supabase/client"
+import { createClient } from "@infra/supabase/client"
 
 const DOCUMENTS_BUCKET = "documents"
 

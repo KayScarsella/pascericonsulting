@@ -1,8 +1,8 @@
 'use server'
 
-import { createClient } from '@/utils/supabase/server'
+import { createClient } from '@infra/supabase/server'
 // Assicurati che il percorso di importazione corrisponda a dove hai salvato supabase.ts
-import { Tables, TablesInsert } from '@/types/supabase' 
+import { Tables, TablesInsert } from '@core/types/supabase' 
 
 // Tipo per i dati provenienti dal form (escludiamo id, user_id, tool_id e date generate dal DB)
 export type SupplierFormData = Omit<TablesInsert<'suppliers'>, 'id' | 'tool_id' | 'user_id' | 'created_at' | 'updated_at'>;
@@ -11,7 +11,7 @@ export async function getSuppliers(toolId: string): Promise<Tables<'suppliers'>[
   const supabase = await createClient()
 
   const { getEffectiveToolUserId, getToolImpersonation, isImpersonationAllowedTool } =
-    await import('@/lib/tool-impersonation')
+    await import('@core/rbac/tool-impersonation')
 
   let query = supabase
     .from('suppliers')
@@ -47,7 +47,7 @@ export async function createSupplier(
     return { success: false, error: "Utente non autenticato" }
   }
 
-  const { getEffectiveToolUserId, isImpersonationAllowedTool } = await import('@/lib/tool-impersonation')
+  const { getEffectiveToolUserId, isImpersonationAllowedTool } = await import('@core/rbac/tool-impersonation')
   const ownerUserId = isImpersonationAllowedTool(toolId)
     ? await getEffectiveToolUserId(toolId)
     : userData.user.id

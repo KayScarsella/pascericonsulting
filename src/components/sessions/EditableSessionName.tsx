@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { updateSessionNome, type SessionNomeField } from '@/actions/session-metadata'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 export interface EditableSessionNameProps {
   toolId: string

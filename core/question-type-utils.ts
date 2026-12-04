@@ -1,5 +1,5 @@
-import { hasYearValuesAnswer } from "@/lib/year-values"
-import type { YearValuesQuestionConfig } from "@/types/questions"
+import { hasYearValuesAnswer } from "@core/year-values"
+import type { YearValuesQuestionConfig } from "@core/types/questions"
 
 export function normalizeQuestionType(type: string | null | undefined): string {
   return String(type ?? "")

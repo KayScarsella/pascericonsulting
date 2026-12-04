@@ -1,9 +1,9 @@
 'use server'
 
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { createFscFileService } from '@/lib/fsc/file-service'
-import { getToolAccess } from '@/lib/tool-auth'
-import { createClient } from '@/utils/supabase/server'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { createClient } from '@infra/supabase/server'
 
 /** Manually triggers FSC storage reconciliation (admin or cron via service_role). */
 export async function processFscStorageReconciliation(): Promise<{

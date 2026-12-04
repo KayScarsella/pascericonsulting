@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { deleteFscLogo } from '@/actions/fsc/logos'
 import { FscLogoFormDialog } from '@/components/cloud-fsc/loghi/FscLogoFormDialog'
 import { Button } from '@/components/ui/button'
-import type { FscLogo } from '@/types/fsc'
+import type { FscLogo } from '@core/types/fsc'
 
 type FscLogoRowActionsProps = {
   logo: FscLogo

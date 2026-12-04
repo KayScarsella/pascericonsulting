@@ -1,6 +1,6 @@
 import { getEudrPageContext } from "@/lib/eudr-page-context"
 import { getCachedEudrSessionResponses } from "@/lib/eudr-cache"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
 import { ShieldAlert, ArrowLeft, Shield } from "lucide-react"
 import Link from "next/link"
@@ -64,7 +64,7 @@ export default async function EudrMitigazionePage({
 
   if (!session)
     return <div className="p-8 text-center text-red-600 font-bold">Sessione non trovata.</div>
-  const { getEffectiveToolUserId } = await import('@/lib/tool-impersonation')
+  const { getEffectiveToolUserId } = await import('@core/rbac/tool-impersonation')
   const effectiveUserId = await getEffectiveToolUserId(EUDR_TOOL_ID)
   if (session.user_id !== effectiveUserId && role !== 'admin') {
     return (

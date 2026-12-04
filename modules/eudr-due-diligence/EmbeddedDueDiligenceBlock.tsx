@@ -18,7 +18,7 @@ import {
   simplifyUploadedFeatureCollection,
 } from '@/features/eudr-due-diligence/prepareAoiGeometry'
 import { normalizeAoiInput } from '@/features/eudr-due-diligence/server/earthengine/normalizeAoi'
-import { createClient } from '@/utils/supabase/client'
+import { createClient } from '@infra/supabase/client'
 import { LossYearChart } from '@/features/eudr-due-diligence/map/LossYearChart'
 import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from '@/features/eudr-due-diligence/constants/hansen-version'
 import type { RunMetadata } from '@/features/eudr-due-diligence/types/due-diligence-run'
@@ -36,7 +36,7 @@ import {
   USER_UPLOADS_MAX_FILE_SIZE,
   buildEudrDueDiligenceAoiUploadPath,
   uploadToUserUploadsBucket,
-} from '@/lib/user-uploads-client'
+} from '@core/user-uploads-client'
 
 const DueDiligenceMap = dynamic(
   () => import('@/features/eudr-due-diligence/map/DueDiligenceMap').then((m) => m.DueDiligenceMap),

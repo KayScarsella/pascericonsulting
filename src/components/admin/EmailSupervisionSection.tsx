@@ -9,7 +9,7 @@ import {
   INVITE_REQUIRES_RESEND_HINT,
   ONBOARDING_INVITE_SUPERVISION_GUIDE,
   ONBOARDING_PORTAL_TICKET_TTL_DAYS,
-} from '@/lib/constants'
+} from '@core/constants'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Mail, RefreshCw, Loader2 } from 'lucide-react'

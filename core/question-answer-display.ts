@@ -1,6 +1,6 @@
-import { formatYearValuesDisplay } from "@/lib/year-values"
-import { normalizeQuestionType, isYearValuesQuestionType } from "@/lib/question-type-utils"
-import type { YearValuesQuestionConfig } from "@/types/questions"
+import { formatYearValuesDisplay } from "@core/year-values"
+import { normalizeQuestionType, isYearValuesQuestionType } from "@core/question-type-utils"
+import type { YearValuesQuestionConfig } from "@core/types/questions"
 
 type DisplayQuestion = {
   type: string

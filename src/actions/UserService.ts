@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { Database } from '@/types/supabase';
+import { Database } from '@core/types/supabase';
 
 type AppRole = Database['public']['Enums']['app_role'];
 

@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { EUDR_TOOL_ID } from "@/lib/constants"
-import { createServiceRoleClient } from "@/utils/supabase/admin"
+import { EUDR_TOOL_ID } from "@core/constants"
+import { createServiceRoleClient } from "@infra/supabase/admin"
 import { EUDR_SEARCH_ALL_TAG, eudrSearchTag } from "@/lib/eudr-cache"
 import { EudrSearchView, type EudrVerificationRow } from "@/components/EudrSearchView"
 import type { EudrAssessmentSessionRow } from "@/components/EudrAnalisiTable"
@@ -9,20 +9,20 @@ import {
   parsePageParam,
   parseSearchParam,
   parseSortDirParam,
-} from "@/lib/table-query"
+} from "@core/table-query"
 import {
   ANALISI_FINALE_GOOD_OUTCOMES,
   ANALISI_FINALE_NEGATIVE_OUTCOMES,
-} from "@/lib/final-outcome"
+} from "@core/final-outcome"
 import { resolveEudrWorkflowStatesBatch } from "@/lib/eudr-workflow-state"
 import { normalizeEudrSearchTab } from "@/lib/eudr-search-routing"
-import { logRoutePerf } from "@/lib/perf-debug"
+import { logRoutePerf } from "@core/perf-debug"
 import {
   buildAnalisiSearchOrClause,
   buildVerificaSearchOrClause,
   resolveOwnerUserIdsForSearch,
-} from "@/lib/session-search"
-import type { Database } from "@/types/supabase"
+} from "@core/session-search"
+import type { Database } from "@core/types/supabase"
 
 type SearchParams = { [key: string]: string | string[] | undefined }
 

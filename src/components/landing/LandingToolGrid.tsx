@@ -1,6 +1,6 @@
 import { Wrench } from "lucide-react"
-import { fetchLandingToolItems } from "@/lib/landing-data"
-import { logRoutePerf } from "@/lib/perf-debug"
+import { fetchLandingToolItems } from "@core/landing-data"
+import { logRoutePerf } from "@core/perf-debug"
 import { LandingToolCard } from "@/components/landing/LandingToolCard"
 
 export async function LandingToolGrid() {

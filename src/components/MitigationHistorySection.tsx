@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { ChevronDown, ChevronUp, Clock, ArrowRight, FileText, Download, Loader2 } from "lucide-react"
-import type { RiskDetail } from "@/lib/risk-calculator"
+import type { RiskDetail } from "@core/risk-calculator"
 import { getMitigationFileDownloadUrl } from "@/actions/workflows"
 
 interface MitigationHistoryEntry {

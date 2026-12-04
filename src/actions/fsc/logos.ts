@@ -14,8 +14,8 @@ import {
 } from '@/lib/fsc/file-service'
 import { fscResolveStoragePaths } from '@/lib/fsc/file-service/resolve'
 import { assertFscPartnerCanEdit } from '@/lib/fsc/partner-auth'
-import type { FscLogo, FscLogoType } from '@/types/fsc'
-import { createClient } from '@/utils/supabase/server'
+import type { FscLogo, FscLogoType } from '@core/types/fsc'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 
 export type FscLogoInput = {

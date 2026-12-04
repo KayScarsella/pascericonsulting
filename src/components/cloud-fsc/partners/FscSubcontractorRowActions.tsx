@@ -8,7 +8,7 @@ import { getFscSubcontractor, setFscSubcontractorStatus } from '@/actions/fsc/su
 import { FscSubcontractorDetailSheet } from '@/components/cloud-fsc/partners/FscSubcontractorDetailSheet'
 import { FscSubcontractorFormDialog } from '@/components/cloud-fsc/partners/FscSubcontractorFormDialog'
 import { Button } from '@/components/ui/button'
-import type { FscSubcontractorWithDetails } from '@/types/fsc'
+import type { FscSubcontractorWithDetails } from '@core/types/fsc'
 
 type FscSubcontractorRowActionsProps = {
   subcontractor: FscSubcontractorWithDetails

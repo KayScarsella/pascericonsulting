@@ -9,7 +9,7 @@ import {
   deleteBoscologLotPermit,
   updateBoscologLotPermit,
 } from '@/actions/boscolog/lot-operations'
-import type { BoscologLotPermit, BoscologLotPermitInput } from '@/types/boscolog'
+import type { BoscologLotPermit, BoscologLotPermitInput } from '@core/types/boscolog'
 import { BOSCOLOG_PERMIT_TYPES, permitLabel } from '@/lib/boscolog/catalog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

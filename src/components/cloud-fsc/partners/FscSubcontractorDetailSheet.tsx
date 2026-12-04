@@ -16,7 +16,7 @@ import {
   FSC_SUBCONTRACTOR_ATTACHMENT_TYPES,
   getFscControlFrequencyLabel,
 } from '@/lib/fsc/partners'
-import type { FscSubcontractorWithDetails } from '@/types/fsc'
+import type { FscSubcontractorWithDetails } from '@core/types/fsc'
 
 type FscSubcontractorDetailSheetProps = {
   subcontractor: FscSubcontractorWithDetails | null

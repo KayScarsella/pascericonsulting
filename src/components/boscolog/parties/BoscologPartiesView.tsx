@@ -9,8 +9,8 @@ import {
   deleteBoscologParty,
   updateBoscologParty,
 } from '@/actions/boscolog/parties'
-import type { BoscologParty, BoscologPartyInput, BoscologPartyRole } from '@/types/boscolog'
-import { BOSCOLOG_PARTY_ROLES } from '@/types/boscolog'
+import type { BoscologParty, BoscologPartyInput, BoscologPartyRole } from '@core/types/boscolog'
+import { BOSCOLOG_PARTY_ROLES } from '@core/types/boscolog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

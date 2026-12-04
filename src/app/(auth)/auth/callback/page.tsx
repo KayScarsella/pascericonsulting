@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
-import { createClient } from '@/utils/supabase/client'
+import { createClient } from '@infra/supabase/client'
 import { AuthBrandedShell } from '@/components/auth/AuthBrandedShell'
 import { Card, CardContent } from '@/components/ui/card'
 import {

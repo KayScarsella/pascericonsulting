@@ -3,12 +3,12 @@
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Folder, FileText, Download, Upload, Plus, ArrowLeft, Trash2, Loader2, Lock, Shield } from "lucide-react"
-import type { ToolRole } from "@/lib/tool-auth"
+import type { ToolRole } from "@core/rbac/tool-auth"
 import {
   canAccessAllowedRoles,
   DEFAULT_ALLOWED_ROLES,
   normalizeAllowedRoles,
-} from "@/lib/tool-role-access"
+} from "@core/rbac/tool-role-access"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { FolderAccessDialog } from "@/components/documents/FolderAccessDialog"
@@ -27,7 +27,7 @@ import {
 } from "@/actions/documents"
 import { uploadDocumentWithProgress } from "@/lib/documents-upload-client"
 import { validateDocumentFileMetadata } from "@/lib/documents-upload"
-import { Database } from "@/types/supabase"
+import { Database } from "@core/types/supabase"
 // Tipo derivato direttamente dal DB
 export type DocItem = Database['public']['Tables']['documents']['Row']
 

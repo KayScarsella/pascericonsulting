@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { getFscSupplierStatusLabel } from '@/lib/fsc/partners'
-import type { FscSupplierStatus } from '@/types/fsc'
-import { cn } from '@/lib/utils'
+import type { FscSupplierStatus } from '@core/types/fsc'
+import { cn } from '@core/utils'
 
 const STATUS_CONFIG: Record<FscSupplierStatus, { className: string }> = {
   active: {

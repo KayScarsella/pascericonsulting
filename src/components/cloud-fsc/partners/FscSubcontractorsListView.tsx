@@ -4,9 +4,9 @@ import { getCurrentFscCompany } from '@/actions/fsc/company'
 import { FscPartnersFilterBar } from '@/components/cloud-fsc/partners/FscPartnersFilterBar'
 import { FscSubcontractorCreateButton } from '@/components/cloud-fsc/partners/FscSubcontractorCreateButton'
 import { FscSubcontractorsTable } from '@/components/cloud-fsc/partners/FscSubcontractorsTable'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { FscSupplierStatus } from '@/types/fsc'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { FscSupplierStatus } from '@core/types/fsc'
 
 type FscSubcontractorsListViewProps = {
   searchParams?: { q?: string; status?: string }

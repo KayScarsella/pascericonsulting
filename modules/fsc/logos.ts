@@ -3,7 +3,7 @@ import {
   sanitizeFscDocumentFileName,
   type FscDocumentFileMetadata,
 } from '@/lib/fsc/documents-upload'
-import type { FscLogoType } from '@/types/fsc'
+import type { FscLogoType } from '@core/types/fsc'
 
 export const FSC_LOGHI_PATH = '/cloud-fsc/loghi'
 

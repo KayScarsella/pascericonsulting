@@ -1,10 +1,10 @@
 import { Suspense } from "react"
-import { getToolAccess } from "@/lib/tool-auth"
-import { getSessionContext } from "@/lib/session-context"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { getSessionContext } from "@core/session-context"
 import { getCachedEudrSessionResponses } from "@/lib/eudr-cache"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
-import { logRoutePerf } from "@/lib/perf-debug"
+import { logRoutePerf } from "@core/perf-debug"
 import { scheduleEudrSessionFinalize } from "@/lib/eudr-risultato-sync"
 import {
   EudrRisultatoMitigationDeferred,
@@ -31,7 +31,7 @@ import {
 } from "@/features/eudr-due-diligence/aoiRiskGate"
 import type { RiskCalculationResult } from "@/lib/eudr-risk-calculator"
 import { computeEudrDdsOutcome } from "@/lib/eudr-dds-inputs"
-import type { EudrDdsType } from "@/types/session"
+import type { EudrDdsType } from "@core/types/session"
 import { createEudrRisultatoDeferredLoader } from "@/lib/eudr-risultato-deferred-data"
 import {
   isDdLastRunMetadataComplete,

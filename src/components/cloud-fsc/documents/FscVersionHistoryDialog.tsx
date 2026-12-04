@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { FscDocumentModuleSlug } from '@/lib/fsc/constants'
-import type { FscDocument } from '@/types/fsc'
+import type { FscDocument } from '@core/types/fsc'
 import { getFscDocumentActions } from './fsc-document-actions'
 
 type FscVersionHistoryDialogProps = {

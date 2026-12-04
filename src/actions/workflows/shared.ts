@@ -3,8 +3,8 @@
  * No 'use server' here — callers are server action modules.
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { Database, TablesInsert, Json } from "@/types/supabase"
-import type { SessionMetadata } from "@/types/session"
+import type { Database, TablesInsert, Json } from "@core/types/supabase"
+import type { SessionMetadata } from "@core/types/session"
 
 export const USER_RESPONSES_CONFLICT = "session_id, question_id" as const
 

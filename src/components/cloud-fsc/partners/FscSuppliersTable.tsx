@@ -1,6 +1,6 @@
 'use client'
 
-import type { FscSupplierWithDetails } from '@/types/fsc'
+import type { FscSupplierWithDetails } from '@core/types/fsc'
 import { FscExpiryBadge } from '@/components/cloud-fsc/documents/FscExpiryBadge'
 import { FscControlDueBadge } from '@/components/cloud-fsc/partners/FscControlDueBadge'
 import { FscPartnerStatusBadge } from '@/components/cloud-fsc/partners/FscPartnerStatusBadge'

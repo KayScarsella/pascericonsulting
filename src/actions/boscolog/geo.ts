@@ -1,14 +1,14 @@
 'use server'
 
-import { BOSCOLOG_TOOL_ID } from '@/lib/constants'
+import { BOSCOLOG_TOOL_ID } from '@core/constants'
 import {
   buildFeatureCollectionExport,
   lotHasGeo,
   parseAndNormalizeLotGeojson,
   type BoscologGeoFeatureCollection,
 } from '@/lib/boscolog/geojson'
-import { getToolAccess } from '@/lib/tool-auth'
-import { createClient } from '@/utils/supabase/server'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getBoscologCompanyContext } from '@/actions/boscolog/company'
 

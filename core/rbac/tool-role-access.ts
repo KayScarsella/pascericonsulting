@@ -1,4 +1,4 @@
-import type { ToolRole } from '@/lib/tool-auth'
+import type { ToolRole } from '@core/rbac/tool-auth'
 
 /** Ruoli assegnabili alle cartelle documenti (admin è sempre implicito in canAccess). */
 export type DocumentAccessRole = 'standard' | 'tool' | 'premium'

@@ -1,8 +1,25 @@
-import type {
-  FscStorageObjectStatus,
-  FscStorageOwnerType,
-  FscStorageSlot,
-} from '@/lib/fsc/file-service/policy'
+/** Storage object lifecycle statuses (platform types — no modules import). */
+export type FscStorageObjectStatus =
+  | "pending_upload"
+  | "active"
+  | "delete_pending"
+  | "deleted"
+  | "broken"
+
+export type FscStorageOwnerType =
+  | "fsc_document"
+  | "fsc_logo"
+  | "fsc_supplier_attachment"
+  | "fsc_subcontractor_attachment"
+  | "fsc_ilo_assessment"
+  | "fsc_product_group_addendum"
+
+export type FscStorageSlot =
+  | "primary"
+  | "approval"
+  | "graphic"
+  | "compiled_word"
+  | "compiled_pdf"
 
 export type FscStorageObject = {
   id: string

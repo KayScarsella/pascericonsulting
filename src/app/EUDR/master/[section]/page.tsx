@@ -1,5 +1,5 @@
-import { getToolAccess } from '@/lib/tool-auth'
-import { EUDR_TOOL_ID } from '@/lib/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { EUDR_TOOL_ID } from '@core/constants'
 import { redirect, notFound } from 'next/navigation'
 import { getToolUsersForAdminPaginated } from '@/actions/users'
 import { listSpeciesPaginated, listCountriesPaginated } from '@/actions/master-data'
@@ -10,7 +10,7 @@ import type { MasterSection } from '@/components/admin/MasterSectionClient'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { parsePageParam, parseSearchParam, parseSortDirParam } from '@/lib/table-query'
+import { parsePageParam, parseSearchParam, parseSortDirParam } from '@core/table-query'
 
 const VALID_SECTIONS: readonly MasterSection[] = [
   'users',

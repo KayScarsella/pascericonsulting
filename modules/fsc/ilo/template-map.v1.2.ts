@@ -1,4 +1,4 @@
-import type { Tables } from '@/types/supabase'
+import type { Tables } from '@core/types/supabase'
 
 const YES_NO_LABELS: Record<string, string> = {
   si: 'Sì',

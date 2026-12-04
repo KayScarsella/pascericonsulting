@@ -1,4 +1,4 @@
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@infra/supabase/server";
 import { Button } from "@/components/ui/button";
 import { ArchiveBackButton } from "@/components/auth/ArchiveBackButton";
 import Link from "next/link";

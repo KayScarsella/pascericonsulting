@@ -1,10 +1,10 @@
 'use server'
 
-import { createClient } from '@/utils/supabase/server'
-import { createServiceRoleClient } from '@/utils/supabase/admin'
-import type { Json } from '@/types/supabase'
+import { createClient } from '@infra/supabase/server'
+import { createServiceRoleClient } from '@infra/supabase/admin'
+import type { Json } from '@core/types/supabase'
 import { validateSessionAccess } from '@/actions/questions'
-import { EUDR_TOOL_ID } from '@/lib/constants'
+import { EUDR_TOOL_ID } from '@core/constants'
 import { randomUUID } from 'crypto'
 import {
   aoiGeoJsonSessionPath,

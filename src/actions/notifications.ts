@@ -1,9 +1,9 @@
 'use server'
 
-import { requireToolAdmin } from '@/lib/tool-auth'
-import { createClient } from '@/utils/supabase/server'
-import type { Database } from '@/types/supabase'
-import type { SortDir } from '@/lib/table-query'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
+import { createClient } from '@infra/supabase/server'
+import type { Database } from '@core/types/supabase'
+import type { SortDir } from '@core/table-query'
 
 type NotificationRow = Database['public']['Tables']['notifications']['Row']
 type NotificationInsert = Database['public']['Tables']['notifications']['Insert']

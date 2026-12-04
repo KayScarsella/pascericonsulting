@@ -1,6 +1,6 @@
 import { Suspense } from "react"
-import { getToolAccess } from "@/lib/tool-auth"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { Lock } from "lucide-react"
 import { EudrSearchData } from "@/components/eudr/EudrSearchData"
 import { SearchTabSkeleton } from "@/components/search/SearchTabSkeleton"
@@ -35,7 +35,7 @@ async function EudrSearchGate({
 }) {
   const params = await searchParams
   const { role, userId } = await getToolAccess(EUDR_TOOL_ID)
-  const { getToolImpersonation, getEffectiveToolUserId } = await import("@/lib/tool-impersonation")
+  const { getToolImpersonation, getEffectiveToolUserId } = await import("@core/rbac/tool-impersonation")
   const impersonation = await getToolImpersonation(EUDR_TOOL_ID)
   const effectiveUserId = await getEffectiveToolUserId(EUDR_TOOL_ID)
   const hasAccess = role === "admin" || role === "premium" || role === "tool"

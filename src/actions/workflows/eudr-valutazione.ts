@@ -1,16 +1,16 @@
 'use server'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { createClient } from '@/utils/supabase/server'
-import { EUDR_TOOL_ID } from '@/lib/constants'
-import { SessionMetadata } from '@/types/session'
+import { createClient } from '@infra/supabase/server'
+import { EUDR_TOOL_ID } from '@core/constants'
+import { SessionMetadata } from '@core/types/session'
 import {
   EUDR_Q_FLEGT,
   EUDR_SPEC_PAESE_GRID_QUESTION_ID,
   isYesLikeAnswer,
 } from '@/lib/eudr-question-ids'
 import { validateSessionAccess } from '@/actions/questions'
-import { TablesInsert, Json, Database } from '@/types/supabase'
+import { TablesInsert, Json, Database } from '@core/types/supabase'
 import {
   completeSessionAsExempt,
   extractNomeCommerciale,

@@ -1,6 +1,6 @@
 import { unstable_cache, updateTag } from "next/cache"
-import { createServiceRoleClient } from "@/utils/supabase/admin"
-import type { Database } from "@/types/supabase"
+import { createServiceRoleClient } from "@infra/supabase/admin"
+import type { Database } from "@core/types/supabase"
 
 const DOCUMENT_LIST_COLUMNS =
   "id, name, type, parent_id, storage_path, size, mime_type, allowed_roles, min_role, tool_id, created_at" as const

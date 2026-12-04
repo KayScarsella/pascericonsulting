@@ -1,4 +1,4 @@
-import { createClient } from '@/utils/supabase/client'
+import { createClient } from '@infra/supabase/client'
 
 const USER_UPLOADS_BUCKET = 'user-uploads'
 export const USER_UPLOADS_MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB

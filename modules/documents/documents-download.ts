@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { Database } from "@/types/supabase"
+import type { Database } from "@core/types/supabase"
 
 /** TTL signed URL: prefetch cartella + download singolo (evita re-fetch ogni 60s). */
 export const DOCUMENT_SIGNED_URL_TTL_SEC = 300

@@ -1,6 +1,6 @@
 import { after } from "next/server"
-import { createClient } from "@/utils/supabase/server"
-import type { RiskCalculationResult } from "@/lib/risk-calculator"
+import { createClient } from "@infra/supabase/server"
+import type { RiskCalculationResult } from "@core/risk-calculator"
 
 type FinalizeTimberSessionParams = {
   sessionId: string

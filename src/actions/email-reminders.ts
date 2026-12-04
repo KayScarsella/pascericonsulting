@@ -1,6 +1,6 @@
 'use server'
 
-import { requireToolAdmin } from '@/lib/tool-auth'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
 
 type TriggerResult =
   | {

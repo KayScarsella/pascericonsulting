@@ -1,7 +1,7 @@
 import { cache } from "react"
-import { createClient } from "@/utils/supabase/server"
-import { EUDR_TOOL_ID } from "@/lib/constants"
-import type { QuestionConfig } from "@/types/questions"
+import { createClient } from "@infra/supabase/server"
+import { EUDR_TOOL_ID } from "@core/constants"
+import type { QuestionConfig } from "@core/types/questions"
 
 export type EudrPdfQuestionRow = {
   id: string

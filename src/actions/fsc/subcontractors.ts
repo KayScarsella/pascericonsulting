@@ -7,8 +7,8 @@ import type {
   FscSubcontractor,
   FscSubcontractorWithDetails,
   FscSupplierStatus,
-} from '@/types/fsc'
-import { createClient } from '@/utils/supabase/server'
+} from '@core/types/fsc'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 
 export type FscSubcontractorInput = {

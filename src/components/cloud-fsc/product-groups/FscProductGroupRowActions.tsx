@@ -12,7 +12,7 @@ import {
 import { FscProductGroupDetailSheet } from '@/components/cloud-fsc/product-groups/FscProductGroupDetailSheet'
 import { FscProductGroupFormDialog } from '@/components/cloud-fsc/product-groups/FscProductGroupFormDialog'
 import { Button } from '@/components/ui/button'
-import type { FscCompanyProductGroupWithDetails } from '@/types/fsc'
+import type { FscCompanyProductGroupWithDetails } from '@core/types/fsc'
 
 type FscProductGroupRowActionsProps = {
   group: FscCompanyProductGroupWithDetails

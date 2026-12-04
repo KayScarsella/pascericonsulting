@@ -25,7 +25,7 @@ import type {
   BoscologLotSpecies,
   BoscologLotSpeciesInput,
   BoscologParty,
-} from '@/types/boscolog'
+} from '@core/types/boscolog'
 import {
   BOSCOLOG_COMMON_SPECIES,
   BOSCOLOG_MOVEMENT_TYPES,

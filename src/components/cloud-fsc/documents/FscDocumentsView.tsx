@@ -6,15 +6,15 @@ import {
   listFscGestioneDocuments,
 } from '@/actions/fsc/documents'
 import { FscDocumentsExplorer } from '@/components/cloud-fsc/documents/FscDocumentsExplorer'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import {
   getFscModuleCategories,
   getFscModuleDefaultCategory,
   isFscModuleCategorySlug,
   type FscDocumentModuleSlug,
 } from '@/lib/fsc/constants'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { FscGestioneDocument } from '@/types/fsc'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { FscGestioneDocument } from '@core/types/fsc'
 
 type FscDocumentsViewProps = {
   module: FscDocumentModuleSlug

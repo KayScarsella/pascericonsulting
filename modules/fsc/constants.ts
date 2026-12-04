@@ -1,4 +1,4 @@
-import type { FscMemberType } from '@/types/fsc'
+import type { FscMemberType } from '@core/types/fsc'
 
 export type FscDocumentModuleSlug = 'gestione' | 'ente'
 

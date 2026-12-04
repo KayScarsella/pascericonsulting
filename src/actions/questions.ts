@@ -1,10 +1,10 @@
 'use server'
 
 import { SupabaseClient } from "@supabase/supabase-js"
-import { Database, TablesInsert, Json } from "@/types/supabase"
-import { getToolAccess } from "@/lib/tool-auth"
-import { createClient } from "@/utils/supabase/server"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
+import { Database, TablesInsert, Json } from "@core/types/supabase"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { createClient } from "@infra/supabase/server"
+import { TIMBER_TOOL_ID } from "@core/constants"
 import { touchEudrResponses } from "@/lib/eudr-cache"
 
 // ----------------------------------------------------------------------

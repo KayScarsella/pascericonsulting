@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FscLogoFormDialog } from '@/components/cloud-fsc/loghi/FscLogoFormDialog'
-import type { FscLogoType } from '@/types/fsc'
+import type { FscLogoType } from '@core/types/fsc'
 
 type FscLogoCreateButtonProps = {
   canEdit: boolean

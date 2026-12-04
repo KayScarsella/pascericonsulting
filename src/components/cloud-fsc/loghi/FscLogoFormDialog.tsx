@@ -29,7 +29,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FSC_LOGO_TYPE_OPTIONS } from '@/lib/fsc/logos'
-import type { FscLogo, FscLogoType } from '@/types/fsc'
+import type { FscLogo, FscLogoType } from '@core/types/fsc'
 
 type FscLogoFormDialogProps = {
   open: boolean

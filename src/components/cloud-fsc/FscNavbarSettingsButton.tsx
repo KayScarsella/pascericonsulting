@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Settings } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 const GOLD_COLOR = '#967635'
 

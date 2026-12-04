@@ -10,7 +10,7 @@ import {
   Database, Lock, BookOpen, UserCheck, Settings, Map,
   ClipboardList, Image as ImageIcon, TrendingUp, Users, User
 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 import { Button } from "@/components/ui/button"
 
 const GOLD_COLOR = "#967635"

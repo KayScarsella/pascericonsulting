@@ -1,12 +1,12 @@
 'use client'
 
 import { CheckCircle2, Circle } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { QuestionWithConfig, AnswerValue, YearValuesQuestionConfig } from "@/types/questions"
+import { cn } from "@core/utils"
+import { QuestionWithConfig, AnswerValue, YearValuesQuestionConfig } from "@core/types/questions"
 import { DynamicInput, RepeaterConfig } from "./dynamicInput"
 import { YearValuesInput } from "./YearValuesInput"
 import { ResponseUploader } from "./FileUploader"
-import { isQuestionAnsweredByType, isYearValuesQuestionType } from "@/lib/question-type-utils"
+import { isQuestionAnsweredByType, isYearValuesQuestionType } from "@core/question-type-utils"
 
 interface QuestionItemProps {
   question: QuestionWithConfig

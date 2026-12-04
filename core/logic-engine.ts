@@ -1,5 +1,5 @@
-import { UserResponseRow, SectionLogicRule } from "@/types/questions";
-import { hasMeaningfulAnswerJson } from "@/lib/question-type-utils";
+import { UserResponseRow, SectionLogicRule } from "@core/types/questions";
+import { hasMeaningfulAnswerJson } from "@core/question-type-utils";
 
 function isNonEmptyResponse(r: UserResponseRow): boolean {
   const t = r.answer_text

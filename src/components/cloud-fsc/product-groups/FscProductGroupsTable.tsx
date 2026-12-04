@@ -1,6 +1,6 @@
 'use client'
 
-import type { FscCompanyProductGroupWithDetails } from '@/types/fsc'
+import type { FscCompanyProductGroupWithDetails } from '@core/types/fsc'
 import { FscProductGroupRowActions } from '@/components/cloud-fsc/product-groups/FscProductGroupRowActions'
 import { FscProductGroupStatusBadge } from '@/components/cloud-fsc/product-groups/FscProductGroupStatusBadge'
 import {

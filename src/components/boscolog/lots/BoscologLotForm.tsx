@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { createBoscologLot, updateBoscologLot } from '@/actions/boscolog/lots'
-import type { BoscologLot, BoscologLotInput, BoscologParty } from '@/types/boscolog'
+import type { BoscologLot, BoscologLotInput, BoscologParty } from '@core/types/boscolog'
 import {
   BOSCOLOG_MODES,
   BOSCOLOG_ORIGIN_OPTIONS,

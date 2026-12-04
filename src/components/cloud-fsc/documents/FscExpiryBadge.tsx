@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { getFscExpiryStatus, type FscExpiryStatus } from '@/lib/fsc/expiry-status'
-import { cn } from '@/lib/utils'
+import { cn } from '@core/utils'
 
 export { getFscExpiryStatus, type FscExpiryStatus }
 

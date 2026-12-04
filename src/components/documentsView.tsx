@@ -1,14 +1,14 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import type { ToolRole } from "@/lib/tool-auth"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import type { ToolRole } from "@core/rbac/tool-auth"
 import {
   canAccessAllowedRoles,
   DEFAULT_ALLOWED_ROLES,
   normalizeAllowedRoles,
-} from "@/lib/tool-role-access"
+} from "@core/rbac/tool-role-access"
 import { FileExplorer, type DocItem } from "@/components/ui/fileExplorer"
 import { getCachedDocumentsListing } from "@/lib/documents-cache"
-import { logRoutePerf } from "@/lib/perf-debug"
-import { createServiceRoleClient } from "@/utils/supabase/admin"
+import { logRoutePerf } from "@core/perf-debug"
+import { createServiceRoleClient } from "@infra/supabase/admin"
 import { PremiumFolderUpsell } from "@/components/documents/PremiumFolderUpsell"
 
 interface ToolDocumentsViewProps {

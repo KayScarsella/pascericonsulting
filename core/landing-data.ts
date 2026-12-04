@@ -1,7 +1,7 @@
 import { cache } from "react"
 import { redirect } from "next/navigation"
-import { createClient } from "@/utils/supabase/server"
-import type { Database } from "@/types/supabase"
+import { createClient } from "@infra/supabase/server"
+import type { Database } from "@core/types/supabase"
 
 export type LandingToolRow = Pick<
   Database["public"]["Tables"]["tools"]["Row"],

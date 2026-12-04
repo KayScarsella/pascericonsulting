@@ -2,7 +2,7 @@ import type {
   FscControlFrequency,
   FscProductClaim,
   FscSupplierStatus,
-} from '@/types/fsc'
+} from '@core/types/fsc'
 import { sanitizeFscDocumentFileName } from '@/lib/fsc/documents-upload'
 
 export type FscPartnerEntity = 'supplier' | 'subcontractor'

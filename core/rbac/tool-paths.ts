@@ -3,7 +3,7 @@ import {
   CLOUD_FSC_TOOL_ID,
   EUDR_TOOL_ID,
   TIMBER_TOOL_ID,
-} from "@/lib/constants"
+} from "@core/constants"
 
 /** Fallback when `tools.base_path` is null in DB (avoids landing-page config alerts). */
 export const TOOL_DEFAULT_BASE_PATHS: Record<string, string> = {

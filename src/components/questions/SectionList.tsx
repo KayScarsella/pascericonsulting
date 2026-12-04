@@ -4,13 +4,13 @@ import { useState, useEffect, useMemo } from "react"
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { QuestionItem } from "@/components/questions/questionItem"
-import { mapResponses, checkSectionRules } from "@/lib/logic-engine"
+import { mapResponses, checkSectionRules } from "@core/logic-engine"
 import { Lock, AlertCircle, CheckCircle, Save, Loader2, ChevronDown, ChevronUp } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { saveResponsesBulk, deleteResponsesBulk } from "@/actions/questions"
-import { EUDR_TOOL_ID, TIMBER_TOOL_ID, CLOUD_FSC_TOOL_ID } from "@/lib/constants"
+import { EUDR_TOOL_ID, TIMBER_TOOL_ID, CLOUD_FSC_TOOL_ID } from "@core/constants"
 import {
     EUDR_Q_CITES,
     EUDR_Q_FLEGT,
@@ -19,8 +19,8 @@ import {
     EUDR_SECTION_G,
     isYesLikeAnswer,
 } from "@/lib/eudr-question-ids"
-import { buildCpiAnswerFromExtra } from "@/lib/year-values"
-import { isQuestionAnsweredByType, isJsonAnswerQuestionType } from "@/lib/question-type-utils"
+import { buildCpiAnswerFromExtra } from "@core/year-values"
+import { isQuestionAnsweredByType, isJsonAnswerQuestionType } from "@core/question-type-utils"
 
 const EmbeddedDueDiligenceBlock = dynamic(
     () =>
@@ -68,8 +68,8 @@ function hasReliabilitySelectConfig(q: Tables<'questions'>): boolean {
 }
 
 // 🛠️ IMPORT RIGOROSI: Niente interfacce clonate localmente
-import { Tables } from "@/types/supabase"
-import { QuestionWithConfig, SectionLogicRule, AnswerValue } from "@/types/questions"
+import { Tables } from "@core/types/supabase"
+import { QuestionWithConfig, SectionLogicRule, AnswerValue } from "@core/types/questions"
 
 // 🛠️ Usiamo i tipi delle tabelle per estendere le sezioni
 type SectionWithQuestions = Tables<'sections'> & {

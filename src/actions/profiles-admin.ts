@@ -1,8 +1,8 @@
 'use server'
 
-import { requireToolAdmin } from '@/lib/tool-auth'
-import { createClient } from '@/utils/supabase/server'
-import type { Database } from '@/types/supabase'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
+import { createClient } from '@infra/supabase/server'
+import type { Database } from '@core/types/supabase'
 
 type ProfileRow = Database['public']['Tables']['profiles']['Row']
 

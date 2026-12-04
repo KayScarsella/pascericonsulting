@@ -1,11 +1,11 @@
 'use server'
 
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { Database, TablesInsert, Json } from "@/types/supabase"
-import { createClient } from "@/utils/supabase/server"
-import { TIMBER_TOOL_ID, EUDR_TOOL_ID } from "@/lib/constants"
-import { SessionMetadata } from "@/types/session" // 🛠️ Importata la nostra nuova interfaccia
-import { calculateRisk, SCORED_QUESTIONS, getCanonicalValueForRiskQuestion } from "@/lib/risk-calculator"
+import { Database, TablesInsert, Json } from "@core/types/supabase"
+import { createClient } from "@infra/supabase/server"
+import { TIMBER_TOOL_ID, EUDR_TOOL_ID } from "@core/constants"
+import { SessionMetadata } from "@core/types/session" // 🛠️ Importata la nostra nuova interfaccia
+import { calculateRisk, SCORED_QUESTIONS, getCanonicalValueForRiskQuestion } from "@core/risk-calculator"
 import {
   calculateEudrRisk,
   EUDR_SCORED_QUESTIONS,

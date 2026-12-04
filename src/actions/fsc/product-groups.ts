@@ -1,7 +1,7 @@
 'use server'
 
 import { requireFscPartnerContext } from '@/actions/fsc/partner-context'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { validateFscDocumentFileMetadata } from '@/lib/fsc/documents-upload'
 import { fscResolveStoragePaths } from '@/lib/fsc/file-service/resolve'
 import {
@@ -15,7 +15,7 @@ import {
   createEmptyAddendumMetadata,
   FSC_PRODUCT_GROUPS_PATH,
 } from '@/lib/fsc/product-groups'
-import { requireToolAdmin } from '@/lib/tool-auth'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
 import type {
   FscCompanyProductGroup,
   FscCompanyProductGroupWithDetails,
@@ -24,8 +24,8 @@ import type {
   FscProductGroupAddendumMetadata,
   FscProductGroupCatalog,
   FscSpeciesOption,
-} from '@/types/fsc'
-import { createClient } from '@/utils/supabase/server'
+} from '@core/types/fsc'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 
 export type FscProductGroupCatalogInput = {

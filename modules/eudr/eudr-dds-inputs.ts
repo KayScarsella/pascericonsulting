@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, Json } from '@/types/supabase'
-import { EUDR_TOOL_ID } from '@/lib/constants'
+import type { Database, Json } from '@core/types/supabase'
+import { EUDR_TOOL_ID } from '@core/constants'
 import {
   EUDR_Q_CHAIN_COMPLEXITY,
   EUDR_SPEC_PAESE_GRID_QUESTION_ID,
@@ -12,7 +12,7 @@ import {
   type EudrChainComplexity,
   type EudrDdsDeterminationInput,
 } from '@/lib/eudr-dds-determination'
-import type { EudrDdsType } from '@/types/session'
+import type { EudrDdsType } from '@core/types/session'
 import type { RiskCalculationResult } from '@/lib/eudr-risk-calculator'
 import type { DdLastRunSnapshot } from '@/features/eudr-due-diligence/aoiRiskGate'
 

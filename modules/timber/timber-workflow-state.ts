@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { Database } from "@/types/supabase"
-import type { SessionMetadata } from "@/types/session"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
+import type { Database } from "@core/types/supabase"
+import type { SessionMetadata } from "@core/types/session"
+import { TIMBER_TOOL_ID } from "@core/constants"
 
 type SessionRow = Database["public"]["Tables"]["assessment_sessions"]["Row"]
 

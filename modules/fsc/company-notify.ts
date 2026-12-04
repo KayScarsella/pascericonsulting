@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
-import type { FscMemberType } from '@/types/fsc'
+import type { Database } from '@core/types/supabase'
+import type { FscMemberType } from '@core/types/fsc'
 import { fscMemberTypeLabel } from '@/lib/fsc/constants'
 
 function escapeHtml(s: string): string {

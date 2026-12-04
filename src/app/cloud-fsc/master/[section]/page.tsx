@@ -1,5 +1,5 @@
-import { getToolAccess } from '@/lib/tool-auth'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { redirect, notFound } from 'next/navigation'
 import { getToolUsersForAdminPaginated } from '@/actions/users'
 import { getEmailSupervisionForTool } from '@/actions/email-supervision'
@@ -14,7 +14,7 @@ import { FscMasterProductGroupsSection } from '@/components/cloud-fsc/master/Fsc
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { parsePageParam, parseSearchParam } from '@/lib/table-query'
+import { parsePageParam, parseSearchParam } from '@core/table-query'
 
 const VALID_SECTIONS = ['users', 'email-supervision', 'companies', 'product-groups'] as const
 const PAGE_SIZE = 25

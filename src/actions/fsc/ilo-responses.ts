@@ -1,10 +1,10 @@
 'use server'
 
 import { getCurrentFscCompany } from '@/actions/fsc/company'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { Database, Json, TablesInsert } from '@/types/supabase'
-import { createClient } from '@/utils/supabase/server'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { Database, Json, TablesInsert } from '@core/types/supabase'
+import { createClient } from '@infra/supabase/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type FscIloSessionMeta = {

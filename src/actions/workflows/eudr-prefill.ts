@@ -1,15 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { EUDR_TOOL_ID } from "@/lib/constants"
-import type { Database, Json, TablesInsert } from "@/types/supabase"
-import type { SessionMetadata } from "@/types/session"
+import { EUDR_TOOL_ID } from "@core/constants"
+import type { Database, Json, TablesInsert } from "@core/types/supabase"
+import type { SessionMetadata } from "@core/types/session"
 import {
   EUDR_PREFILL_DERIVED_QUESTION_IDS,
   EUDR_PREFILL_DERIVED_QUESTION_ID_SET,
   EUDR_PREFILL_VERSION,
   resolveEudrFaoQuestionId,
 } from "@/lib/eudr-question-ids"
-import { buildCpiAnswerFromCountry } from "@/lib/year-values"
-import { hasMeaningfulAnswerJson } from "@/lib/question-type-utils"
+import { buildCpiAnswerFromCountry } from "@core/year-values"
+import { hasMeaningfulAnswerJson } from "@core/question-type-utils"
 import { upsertUserResponses } from "@/actions/workflows/shared"
 
 type UserResponseRow = Pick<

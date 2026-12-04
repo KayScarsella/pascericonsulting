@@ -32,7 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import type { FscProductGroupCatalog } from '@/types/fsc'
+import type { FscProductGroupCatalog } from '@core/types/fsc'
 
 type FscMasterProductGroupsSectionProps = {
   catalog: FscProductGroupCatalog[]

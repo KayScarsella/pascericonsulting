@@ -2,9 +2,9 @@
 
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
-import { Database } from "@/types/supabase"
+import { Database } from "@core/types/supabase"
 import { revalidatePath } from "next/cache"
-import { getToolAccess } from "@/lib/tool-auth"
+import { getToolAccess } from "@core/rbac/tool-auth"
 import { removePreviousDueDiligenceRuns } from "@/features/eudr-due-diligence/storage/cleanupSessionRuns"
 
 /**
@@ -133,7 +133,7 @@ export async function deleteRecords(ids: string[]) {
     if (sessionsForDd?.length) {
       let storageClient = supabase
       try {
-        const { createServiceRoleClient } = await import('@/utils/supabase/admin')
+        const { createServiceRoleClient } = await import('@infra/supabase/admin')
         storageClient = createServiceRoleClient()
       } catch {
         /* fallback: user client may fail RLS on eudr-due-diligence folders */

@@ -1,5 +1,5 @@
-import { getToolAccess } from '@/lib/tool-auth'
-import { TIMBER_TOOL_ID } from '@/lib/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import { TIMBER_TOOL_ID } from '@core/constants'
 import { getMyProfile } from '@/actions/profile'
 import { UserProfileSettingsView } from '@/components/profile/UserProfileSettingsView'
 import { redirect } from 'next/navigation'

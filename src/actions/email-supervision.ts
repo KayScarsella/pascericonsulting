@@ -2,17 +2,17 @@
 
 import { unstable_cache, updateTag } from 'next/cache'
 import { getToolUsersForAdminPaginated, type ToolUserRow } from '@/actions/users'
-import { requireToolAdmin } from '@/lib/tool-auth'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
 import {
   listRecentInviteEmails,
   resendEventLabelIt,
   type InviteEmailIndexEntry,
-} from '@/lib/resend-api'
+} from '@infra/email/resend-api'
 import { deriveOnboardingInviteAccessStatus } from '@/lib/onboarding-invite-access-status'
 import type { InviteAccessStatusKey } from '@/lib/onboarding-invite-access-status'
-import { createServiceRoleClient } from '@/utils/supabase/admin'
+import { createServiceRoleClient } from '@infra/supabase/admin'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
+import type { Database } from '@core/types/supabase'
 
 export type EmailSupervisionRow = {
   userId: string

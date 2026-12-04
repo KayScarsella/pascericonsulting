@@ -2,7 +2,7 @@
 
 import { getCurrentFscCompany } from '@/actions/fsc/company'
 import { copyFscIloUserResponses } from '@/actions/fsc/ilo-responses'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
 import { FSC_ILO_PATH, fscIloEditPath } from '@/lib/fsc/constants'
 import { createFscDocumentSignedUrls } from '@/lib/fsc/documents-download'
 import {
@@ -27,10 +27,10 @@ import {
   loadTaggedIloTemplateBuffer,
   renderFscIloWordFromResponses,
 } from '@/lib/fsc/ilo/word-export'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { FscIloAssessment } from '@/types/fsc'
-import type { TablesInsert } from '@/types/supabase'
-import { createClient } from '@/utils/supabase/server'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { FscIloAssessment } from '@core/types/fsc'
+import type { TablesInsert } from '@core/types/supabase'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 
 const FSC_BUCKET = 'fsc-documents'

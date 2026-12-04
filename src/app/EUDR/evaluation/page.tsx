@@ -7,7 +7,7 @@ import {
   type EudrCachedResponse,
   type EudrCachedSection,
 } from "@/lib/eudr-cache"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
 import { ShieldAlert } from "lucide-react"
 import { EudrRouteSkeleton } from "@/components/eudr/EudrRouteSkeleton"

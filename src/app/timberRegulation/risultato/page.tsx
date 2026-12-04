@@ -1,19 +1,19 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
-import { createClient } from "@/utils/supabase/server"
-import { logRoutePerf } from "@/lib/perf-debug"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { TIMBER_TOOL_ID } from "@core/constants"
+import { createClient } from "@infra/supabase/server"
+import { logRoutePerf } from "@core/perf-debug"
 import { getTimberPdfSections } from "@/lib/timber-pdf-sections"
 import { scheduleTimberSessionFinalize } from "@/lib/timber-risultato-sync"
 import { ShieldAlert, ArrowLeft, CheckCircle, AlertTriangle, Shield } from "lucide-react"
 import Link from "next/link"
 
-import { calculateRisk, RiskCalculationResult, RISK_THRESHOLD, SCORED_QUESTIONS, getLabelForRaw } from "@/lib/risk-calculator"
+import { calculateRisk, RiskCalculationResult, RISK_THRESHOLD, SCORED_QUESTIONS, getLabelForRaw } from "@core/risk-calculator"
 import { RiskBarChart } from "@/components/RiskBarChart"
 import { MitigationHistorySection } from "@/components/MitigationHistorySection"
 import { PDF_DISCLAIMERS } from "@/components/ExportAnalysisPdfButton"
 import { TimberRisultatoPdfButton } from "@/components/timber/TimberRisultatoPdfButton"
-import type { QuestionConfig, YearValuesQuestionConfig } from "@/types/questions"
-import { resolveQuestionDisplayAnswer } from "@/lib/question-answer-display"
+import type { QuestionConfig, YearValuesQuestionConfig } from "@core/types/questions"
+import { resolveQuestionDisplayAnswer } from "@core/question-answer-display"
 
 type DynamicTableClient = {
   from: (table: string) => {

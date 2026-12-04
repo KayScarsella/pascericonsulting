@@ -1,14 +1,14 @@
 'use server'
 
-import { BOSCOLOG_TOOL_ID } from '@/lib/constants'
+import { BOSCOLOG_TOOL_ID } from '@core/constants'
 import { isBoscologMode } from '@/lib/boscolog/catalog'
-import { getToolAccess } from '@/lib/tool-auth'
+import { getToolAccess } from '@core/rbac/tool-auth'
 import type {
   BoscologLot,
   BoscologLotInput,
   BoscologQuickLotInput,
-} from '@/types/boscolog'
-import { createClient } from '@/utils/supabase/server'
+} from '@core/types/boscolog'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getBoscologCompanyContext } from '@/actions/boscolog/company'
 import { copyBoscologLotChildren } from '@/actions/boscolog/lot-operations'

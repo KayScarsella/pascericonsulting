@@ -19,7 +19,7 @@ import type {
   FscProductGroupAddendum,
   FscProductGroupAddendumMetadata,
   FscProductGroupAddendumRow,
-} from '@/types/fsc'
+} from '@core/types/fsc'
 
 type FscProductGroupAddendumPanelProps = {
   companyProductGroupId: string

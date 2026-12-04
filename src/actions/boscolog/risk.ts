@@ -1,6 +1,6 @@
 'use server'
 
-import { BOSCOLOG_TOOL_ID } from '@/lib/constants'
+import { BOSCOLOG_TOOL_ID } from '@core/constants'
 import { eudrChecklist, type EudrChecklistResult } from '@/lib/boscolog/eudr-checklist'
 import { lotHasGeo } from '@/lib/boscolog/geojson'
 import {
@@ -9,9 +9,9 @@ import {
   type BoscologRisk,
   type RiskComputeResult,
 } from '@/lib/boscolog/risk'
-import { getToolAccess } from '@/lib/tool-auth'
-import type { BoscologRiskPayload } from '@/types/boscolog'
-import { createClient } from '@/utils/supabase/server'
+import { getToolAccess } from '@core/rbac/tool-auth'
+import type { BoscologRiskPayload } from '@core/types/boscolog'
+import { createClient } from '@infra/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getBoscologCompanyContext } from '@/actions/boscolog/company'
 

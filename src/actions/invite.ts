@@ -3,18 +3,18 @@
 import {
   notifyUserOfToolAccess,
   sendPendingInviteActionLinkViaResend,
-} from '@/lib/tool-access-notify'
+} from '@core/rbac/tool-access-notify'
 import { createOnboardingPortalLinkForUser } from '@/actions/onboarding-entry'
 import { attachResendEmailToActiveTicket } from '@/lib/onboarding-invite-ticket'
-import { resolveAuthUserIdByEmail } from '@/lib/resolve-auth-user-by-email'
+import { resolveAuthUserIdByEmail } from '@infra/auth/resolve-auth-user-by-email'
 import { touchEmailSupervisionCache } from '@/actions/email-supervision'
-import { requireToolAdmin } from '@/lib/tool-auth'
-import { siteUrlForAuth } from '@/lib/site-url-for-auth'
-import { createServiceRoleClient } from '@/utils/supabase/admin'
-import { CLOUD_FSC_TOOL_ID, PENDING_INVITE_BULK_RESEND_MAX } from '@/lib/constants'
+import { requireToolAdmin } from '@core/rbac/tool-auth'
+import { siteUrlForAuth } from '@infra/auth/site-url-for-auth'
+import { createServiceRoleClient } from '@infra/supabase/admin'
+import { CLOUD_FSC_TOOL_ID, PENDING_INVITE_BULK_RESEND_MAX } from '@core/constants'
 import { upsertFscCompanyMemberAdmin } from '@/actions/fsc/members'
 import { notifyUserOfFscCompanyAccess } from '@/lib/fsc/company-notify'
-import type { FscMemberType } from '@/types/fsc'
+import type { FscMemberType } from '@core/types/fsc'
 
 export type AppInviteRole = 'standard' | 'tool' | 'premium' | 'admin'
 

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getFscCompanyContext } from '@/actions/fsc/company'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
-import { getToolAccess } from '@/lib/tool-auth'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
 
 export default async function CloudFscWorkspaceLayout({
   children,

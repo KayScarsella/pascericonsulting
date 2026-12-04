@@ -1,6 +1,6 @@
 import { FscDocumentsView } from '@/components/cloud-fsc/documents/FscDocumentsView'
-import { CLOUD_FSC_TOOL_ID } from '@/lib/constants'
-import { getToolAccess } from '@/lib/tool-auth'
+import { CLOUD_FSC_TOOL_ID } from '@core/constants'
+import { getToolAccess } from '@core/rbac/tool-auth'
 
 export default async function DocumentiEntePage({
   searchParams,

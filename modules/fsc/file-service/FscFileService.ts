@@ -13,9 +13,9 @@ import type {
   FinalizeFscFileUploadMeta,
   PrepareFscFileUploadInput,
   PrepareFscFileUploadResult,
-} from '@/types/fsc-storage'
+} from '@core/types/fsc-storage'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
+import type { Database } from '@core/types/supabase'
 
 type DbClient = SupabaseClient<Database>
 

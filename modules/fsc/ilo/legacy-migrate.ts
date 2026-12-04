@@ -1,6 +1,6 @@
 import { FSC_ILO_QUESTION_IDS } from '@/lib/fsc/ilo/question-ids'
 import { mergeFscIloFormData } from '@/lib/fsc/ilo/schema.v1'
-import type { TablesInsert } from '@/types/supabase'
+import type { TablesInsert } from '@core/types/supabase'
 
 /** Best-effort map legacy form_data keys → official question IDs (export_key match). */
 const LEGACY_EXPORT_KEY_TO_QUESTION: Record<string, string> = {

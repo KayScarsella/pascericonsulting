@@ -1,5 +1,5 @@
-import { EUDR_TOOL_ID, TIMBER_TOOL_ID } from '@/lib/constants'
-import { resolveToolBasePath } from '@/lib/tool-paths'
+import { EUDR_TOOL_ID, TIMBER_TOOL_ID } from '@core/constants'
+import { resolveToolBasePath } from '@core/rbac/tool-paths'
 
 /** Cookie name — shared; only server code should set/read it via next/headers. */
 export const TOOL_IMPERSONATION_COOKIE = 'pc_tool_impersonation'

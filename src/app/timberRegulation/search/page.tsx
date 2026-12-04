@@ -1,5 +1,5 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { TIMBER_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { TIMBER_TOOL_ID } from "@core/constants"
 import { Lock } from "lucide-react"
 
 import { AssessmentSessionRow, SessionMetadata } from "@/components/TimberAnalisiTable"
@@ -8,20 +8,20 @@ import {
   parsePageParam,
   parseSearchParam,
   parseSortDirParam,
-} from "@/lib/table-query"
+} from "@core/table-query"
 import {
   ANALISI_FINALE_GOOD_OUTCOMES,
   ANALISI_FINALE_NEGATIVE_OUTCOMES,
-} from "@/lib/final-outcome"
+} from "@core/final-outcome"
 import { resolveTimberWorkflowStatesBatch } from "@/lib/timber-workflow-state"
 import { normalizeTimberSearchTab } from "@/lib/timber-search-routing"
-import { createClient } from "@/utils/supabase/server"
-import { logRoutePerf } from "@/lib/perf-debug"
+import { createClient } from "@infra/supabase/server"
+import { logRoutePerf } from "@core/perf-debug"
 import {
   buildAnalisiSearchOrClause,
   buildVerificaSearchOrClause,
   resolveOwnerUserIdsForSearch,
-} from "@/lib/session-search"
+} from "@core/session-search"
 
 const NOME_COMMERCIALE_QUESTION_ID = "8e2d4d57-161c-4f37-8089-04ab947389e1"
 
@@ -53,7 +53,7 @@ export default async function SearchPage({
   const vend = vstart + limit - 1
 
   const { role, userId } = await getToolAccess(TIMBER_TOOL_ID)
-  const { getToolImpersonation, getEffectiveToolUserId } = await import('@/lib/tool-impersonation')
+  const { getToolImpersonation, getEffectiveToolUserId } = await import('@core/rbac/tool-impersonation')
   const impersonation = await getToolImpersonation(TIMBER_TOOL_ID)
   const effectiveUserId = await getEffectiveToolUserId(TIMBER_TOOL_ID)
   const hasAccess = role === "admin" || role === "premium" || role === "tool"

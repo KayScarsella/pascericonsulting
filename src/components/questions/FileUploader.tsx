@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { Upload, FileText, Loader2, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { cn } from "@core/utils"
 import { toast } from "sonner"
 import { uploadQuestionAttachment, deleteQuestionAttachment } from "@/actions/questions"
 

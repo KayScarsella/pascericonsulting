@@ -7,11 +7,11 @@ import {
   touchEudrSearch,
   type EudrCachedResponse,
 } from "@/lib/eudr-cache"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
 import { ShieldAlert, FilePlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { createClient } from "@/utils/supabase/server"
+import { createClient } from "@infra/supabase/server"
 import { EudrRouteSkeleton } from "@/components/eudr/EudrRouteSkeleton"
 
 import { SectionList } from "@/components/questions/SectionList"
@@ -50,7 +50,7 @@ export default async function RiskAnalysisPage({
       const { data: { user: actionUser } } = await supabaseAction.auth.getUser()
       if (!actionUser) redirect("/login")
 
-      const { getEffectiveToolUserId } = await import("@/lib/tool-impersonation")
+      const { getEffectiveToolUserId } = await import("@core/rbac/tool-impersonation")
       const effectiveUserId = await getEffectiveToolUserId(EUDR_TOOL_ID)
 
       const { data: newSession, error: createError } = await supabaseAction

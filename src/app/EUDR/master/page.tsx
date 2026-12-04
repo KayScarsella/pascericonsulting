@@ -1,5 +1,5 @@
-import { getToolAccess } from "@/lib/tool-auth"
-import { EUDR_TOOL_ID } from "@/lib/constants"
+import { getToolAccess } from "@core/rbac/tool-auth"
+import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { Settings, Users, Database, Leaf, Globe, Bell, Mail } from "lucide-react"
