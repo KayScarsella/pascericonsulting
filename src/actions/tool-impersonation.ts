@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { createClient } from '@infra/supabase/server'
-import { requireToolAdmin } from '@core/rbac/tool-auth'
+import { assertToolAdmin } from '@core/rbac/tool-auth'
 import {
   clearToolImpersonationCookie,
   isImpersonationAllowedTool,
@@ -24,20 +24,17 @@ export async function startToolImpersonationAction(
     return { error: 'Utente non valido.' }
   }
 
-  try {
-    await requireToolAdmin(toolId)
-  } catch {
-    return { error: 'Non autorizzato: servono permessi admin.' }
+  const admin = await assertToolAdmin(toolId)
+  if (!admin.ok) {
+    return { error: admin.error }
+  }
+
+  const { userId } = admin.data
+  if (userId === targetUserId) {
+    return { error: 'Non puoi impersonare te stesso.' }
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { error: 'Non autenticato.' }
-  if (user.id === targetUserId) {
-    return { error: 'Non puoi impersonare te stesso.' }
-  }
 
   const { data: access, error } = await supabase
     .from('tool_access')

@@ -7,6 +7,7 @@ alwaysApply: false
 # core/
 
 - Edit here for cross-tool constants, types, RBAC, pure helpers.
-- Paths: `core/constants.ts`, `core/utils.ts`, `core/types/**`, `core/rbac/**`, shared calculators/session helpers.
+- Paths: `core/constants.ts`, `core/action-result.ts`, `core/utils.ts`, `core/types/**`, `core/rbac/**`, shared calculators/session helpers.
+- RBAC: `getToolAccess` redirects (RSC layouts/pages); `assertToolAccess` / `assertToolAdmin` return `ActionResult` (server actions — no redirect).
 - Import via `@core/...` only — core/infra shims under `src/lib` / `src/types` were removed in PR #1.
 - Do not import from `modules/**` or `src/app/**`.

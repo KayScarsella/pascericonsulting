@@ -2,7 +2,7 @@
 
 import { SupabaseClient } from "@supabase/supabase-js"
 import { Database, TablesInsert, Json } from "@core/types/supabase"
-import { getToolAccess } from "@core/rbac/tool-auth"
+import { assertToolAccess } from "@core/rbac/tool-auth"
 import { createClient } from "@infra/supabase/server"
 import { TIMBER_TOOL_ID } from "@core/constants"
 import { touchEudrResponses } from "@/lib/eudr-cache"
@@ -16,12 +16,12 @@ async function getSupabase() {
 }
 
 async function requirePremiumAccess(toolId: string) {
-  const { role } = await getToolAccess(toolId)
-  if (!role) throw new Error("Accesso negato: Utente non autorizzato")
-  if (role === 'standard') {
+  const auth = await assertToolAccess(toolId)
+  if (!auth.ok) throw new Error("Accesso negato: Utente non autorizzato")
+  if (auth.data.role === 'standard') {
     throw new Error("Accesso negato: Questa funzionalità richiede un piano Premium")
   }
-  return role
+  return auth.data.role
 }
 
 // 🛠️ FIX: supabase tipizzato correttamente invece di 'any'
@@ -45,8 +45,8 @@ export async function validateSessionAccess(
   if (error || !session) throw new Error("Sessione non trovata o non valida")
 
   if (session.user_id !== user.id) {
-    const { role } = await getToolAccess(toolId)
-    if (role !== 'admin') {
+    const auth = await assertToolAccess(toolId)
+    if (!auth.ok || auth.data.role !== 'admin') {
       throw new Error("Accesso negato: Non hai i permessi per modificare questa sessione")
     }
   }
