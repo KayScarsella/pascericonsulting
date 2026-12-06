@@ -6,8 +6,8 @@ alwaysApply: false
 
 # modules/documents
 
-- Helpers: `documents-upload.ts`, `documents-upload-client.ts`, `documents-download.ts`.
-- Shim: `src/lib/documents-*` → edit `modules/documents/`.
+- Helpers: `documents-upload.ts`, `documents-upload-client.ts`, `documents-download.ts`, `documents-cache.ts`.
+- Import via `@modules/documents/*` only — `src/lib/documents-*` shims removed in PR #5.
 - Server action (not moved): `src/actions/documents.ts`.
 - UI: `src/components/documents/**`, `documentsView`.
 - Storage: Supabase bucket `documents` via `infra/supabase`.

@@ -1,7 +1,7 @@
 'use server'
 
 import { BOSCOLOG_TOOL_ID } from '@core/constants'
-import { sanitizeDocumentFileName } from '@/lib/documents-upload'
+import { sanitizeDocumentFileName } from '@modules/documents/documents-upload'
 import { getToolAccess } from '@core/rbac/tool-auth'
 import type {
   BoscologCompany,
