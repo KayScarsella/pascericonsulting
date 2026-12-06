@@ -23,6 +23,7 @@ import Link from "next/link"
 import {
   calculateEudrRisk,
   EUDR_COUNTRY_PREFILL_QUESTION_IDS,
+  resolveEudrExpiryDate,
 } from "@/lib/eudr-risk-calculator"
 import {
   applyAoiGateToEudrRiskResult,
@@ -82,7 +83,7 @@ export default async function EudrRisultatoPage({
   const { data: session } = await supabase
     .from("assessment_sessions")
     .select(
-      "id, user_id, session_type, parent_session_id, metadata, status, final_outcome, evaluation_code"
+      "id, user_id, session_type, parent_session_id, metadata, status, final_outcome, evaluation_code, created_at"
     )
     .eq("id", sessionId)
     .single()
@@ -154,7 +155,12 @@ export default async function EudrRisultatoPage({
   const countryName = countryResult?.data?.country_name || "N/D"
   const countryHasConflicts = countryResult?.data?.conflicts ?? false
 
-  const baseResult: RiskCalculationResult = calculateEudrRisk(answersMap)
+  const existingExpiry =
+    typeof metadata?.expiry_date === "string" ? metadata.expiry_date : null
+  const baseResult: RiskCalculationResult = calculateEudrRisk(answersMap, {
+    openedAt: session.created_at,
+    existingExpiry,
+  })
   const metadataDdLastRun = metadata?.dd_last_run as DdLastRunSnapshot | undefined
   const metadataSnapshotComplete = isDdLastRunMetadataComplete(metadataDdLastRun)
   const ddsResponses = { answersMap, answersJsonMap }
@@ -164,9 +170,18 @@ export default async function EudrRisultatoPage({
   const ddLastRunNormalized = normalizeDdLastRunForOutcome(
     metadataDdLastRun?.run_id ? metadataDdLastRun : undefined
   )
-  const result = applyAoiGateToEudrRiskResult(baseResult, ddLastRunNormalized, {
+  const gatedResult = applyAoiGateToEudrRiskResult(baseResult, ddLastRunNormalized, {
     mitigated: aoiMitigated,
   })
+  // AOI gate helper may recompute expiry from "today"; lock to open+12m (or stored).
+  const result: RiskCalculationResult = {
+    ...gatedResult,
+    expiryDate: resolveEudrExpiryDate({
+      isAccettabile: gatedResult.outcome === "accettabile",
+      openedAt: session.created_at,
+      existingExpiry,
+    }),
+  }
 
   const ddsOutcome = await computeEudrDdsOutcome(
     supabase,
@@ -186,6 +201,7 @@ export default async function EudrRisultatoPage({
     sessionStatus: session.status,
     sessionFinalOutcome: session.final_outcome,
     metadata,
+    openedAt: session.created_at,
     result,
     ddsType,
     displayOutcomeDescription,
@@ -218,6 +234,8 @@ export default async function EudrRisultatoPage({
     aoiMitigated,
     parentSessionId: session.parent_session_id,
     responses: ddsResponses,
+    openedAt: session.created_at,
+    existingExpiry,
   })
 
   const deferredProps: EudrRisultatoDeferredProps = {

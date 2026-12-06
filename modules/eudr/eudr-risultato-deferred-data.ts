@@ -21,6 +21,7 @@ import type { EudrDdsType } from "@core/types/session"
 import {
   EUDR_SCORED_QUESTIONS,
   getEudrLabelForRaw,
+  resolveEudrExpiryDate,
   type RiskCalculationResult,
 } from "@/lib/eudr-risk-calculator"
 import type { QuestionConfig, YearValuesQuestionConfig } from "@core/types/questions"
@@ -115,6 +116,10 @@ export type EudrRisultatoDeferredLoadParams = {
   aoiMitigated?: boolean
   parentSessionId?: string | null
   responses?: EudrDdsResponseMaps
+  /** Analysis open timestamp — expiry base (open + 12 months). */
+  openedAt?: string | null
+  /** Persisted metadata.expiry_date — never overwrite once set. */
+  existingExpiry?: string | null
 }
 
 /** Per-request loader: must not use React cache (calls createClient → cookies). */
@@ -142,16 +147,24 @@ export async function loadEudrRisultatoDeferredData(
     const gated = applyAoiGateToEudrRiskResult(params.baseResult, normalized, {
       mitigated: aoiMitigated,
     })
+    const lockedResult: RiskCalculationResult = {
+      ...gated,
+      expiryDate: resolveEudrExpiryDate({
+        isAccettabile: gated.outcome === "accettabile",
+        openedAt: params.openedAt,
+        existingExpiry: params.existingExpiry ?? params.result.expiryDate,
+      }),
+    }
     const ddsOutcome = await computeEudrDdsOutcome(
       supabase,
       sessionId,
       params.parentSessionId ?? null,
-      gated,
+      lockedResult,
       normalized,
       { aoiMitigated, responses: params.responses }
     )
     resolvedOutcome = {
-      result: gated,
+      result: lockedResult,
       ddLastRunNormalized: normalized,
       displayOutcomeDescription: ddsOutcome.outcomeDescription,
       ddsType: ddsOutcome.ddsType,

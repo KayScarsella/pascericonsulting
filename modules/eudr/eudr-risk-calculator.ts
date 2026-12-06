@@ -7,7 +7,8 @@
  * - Passaggi proprietà / Non mescolamento: no → 1, si → 0.30 (PHP).
  * - Rischio paese: RB/RS/RA → low/standard/high (RS = 0.30 per rischio_paese.csv). RM kept as legacy alias.
  *
- * overallRisk = max(all indices); ≤ 0.30 → accettabile + expiry +12 months.
+ * overallRisk = max(all indices); ≤ 0.30 → accettabile + expiry =
+ *   analysis open date + 12 months (set once; never shift on later edits).
  *
  * 2026-10: removed scored dimensions Segnalazioni / Tutela ambiente / Norme foreste /
  * Rispetto legislazione / Preoccupazioni (merged into remaining questions or deleted).
@@ -253,12 +254,46 @@ export function getCanonicalValueForEudrRiskQuestion(
   return labelKey ?? raw
 }
 
+export type EudrRiskCalculateOptions = {
+  /** Analysis open timestamp (`assessment_sessions.created_at`). */
+  openedAt?: string | Date | null
+  /** Already-persisted `metadata.expiry_date` — never overwritten once set. */
+  existingExpiry?: string | null
+}
+
+/** YYYY-MM-DD: 12 months after analysis open (not "today"). */
+export function computeEudrExpiryDate(openedAt: string | Date): string {
+  const d = openedAt instanceof Date ? new Date(openedAt.getTime()) : new Date(openedAt)
+  if (Number.isNaN(d.getTime())) {
+    throw new RangeError("computeEudrExpiryDate: invalid openedAt")
+  }
+  d.setMonth(d.getMonth() + 12)
+  return d.toISOString().split("T")[0]
+}
+
+/**
+ * Accettabile → open date + 12 months, preserving any stored expiry.
+ * Non accettabile → null (no scadenza).
+ */
+export function resolveEudrExpiryDate(opts: {
+  isAccettabile: boolean
+  openedAt?: string | Date | null
+  existingExpiry?: string | null
+}): string | null {
+  if (!opts.isAccettabile) return null
+  const existing = opts.existingExpiry?.trim()
+  if (existing) return existing
+  const openedAt = opts.openedAt ?? new Date()
+  return computeEudrExpiryDate(openedAt)
+}
+
 /**
  * Calculate EUDR risk from questionId → answer_text map.
  * Merges parent + child session responses before calling (caller responsibility).
  */
 export function calculateEudrRisk(
-  answersMap: Record<string, string | null>
+  answersMap: Record<string, string | null>,
+  options?: EudrRiskCalculateOptions
 ): RiskCalculationResult {
   const details: RiskDetail[] = EUDR_SCORED_QUESTIONS.map((q) => {
     const raw = answersMap[q.id] ?? null
@@ -289,12 +324,11 @@ export function calculateEudrRisk(
     details.length > 0 ? Math.max(...details.map((d) => d.riskIndex)) : 0
   const isAccettabile = overallRisk <= RISK_THRESHOLD
 
-  let expiryDate: string | null = null
-  if (isAccettabile) {
-    const d = new Date()
-    d.setMonth(d.getMonth() + 12)
-    expiryDate = d.toISOString().split("T")[0]
-  }
+  const expiryDate = resolveEudrExpiryDate({
+    isAccettabile,
+    openedAt: options?.openedAt,
+    existingExpiry: options?.existingExpiry,
+  })
 
   return {
     details,
