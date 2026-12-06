@@ -12,7 +12,10 @@ import {
   resolveDdLastRun,
 } from "@/features/eudr-due-diligence/storage/loadDdLastRunFromStorage"
 import { computeEudrDdsOutcome, type EudrDdsResponseMaps } from "@/lib/eudr-dds-inputs"
-import type { RiskCalculationResult } from "@/lib/eudr-risk-calculator"
+import {
+  resolveEudrExpiryDate,
+  type RiskCalculationResult,
+} from "@/lib/eudr-risk-calculator"
 import type { EudrDdsType } from "@core/types/session"
 
 type FinalizeEudrSessionParams = {
@@ -23,6 +26,8 @@ type FinalizeEudrSessionParams = {
   sessionStatus: string | null
   sessionFinalOutcome: string | null
   metadata: Record<string, unknown> | null
+  /** Analysis open timestamp — expiry base (open + 12 months). */
+  openedAt?: string | null
   result: RiskCalculationResult
   ddsType: EudrDdsType
   displayOutcomeDescription: string
@@ -82,6 +87,7 @@ export function scheduleEudrSessionFinalize(params: FinalizeEudrSessionParams) {
     sessionStatus,
     sessionFinalOutcome,
     metadata,
+    openedAt,
     result,
     ddsType,
     displayOutcomeDescription,
@@ -105,7 +111,7 @@ export function scheduleEudrSessionFinalize(params: FinalizeEudrSessionParams) {
   after(async () => {
     const { data: freshRow } = await supabase
       .from("assessment_sessions")
-      .select("metadata, final_outcome, status")
+      .select("metadata, final_outcome, status, created_at")
       .eq("id", sessionId)
       .single()
 
@@ -168,13 +174,23 @@ export function scheduleEudrSessionFinalize(params: FinalizeEudrSessionParams) {
         ? "Rischio Trascurabile"
         : "Rischio Non Trascurabile"
 
+    const existingExpiry =
+      (typeof freshMeta.expiry_date === "string" && freshMeta.expiry_date) ||
+      (typeof metadata?.expiry_date === "string" && metadata.expiry_date) ||
+      null
+    const expiryDate = resolveEudrExpiryDate({
+      isAccettabile: !gateStillFailing && resultUsed.outcome === "accettabile",
+      openedAt: openedAt ?? freshRow?.created_at ?? null,
+      existingExpiry,
+    })
+
     const riskPatch = {
       risk_score: resultUsed.overallRisk,
       risk_details: resultUsed.details.map((d) => ({
         shortLabel: d.shortLabel,
         riskIndex: d.riskIndex,
       })),
-      expiry_date: gateStillFailing ? null : resultUsed.expiryDate,
+      expiry_date: expiryDate,
       dds_type: ddsTypeUsed,
       dds_determined_at: new Date().toISOString(),
       dds_chain_complexity: ddsUsed.ddsInputs.chainComplexity,

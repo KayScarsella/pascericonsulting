@@ -10,6 +10,7 @@ import {
   calculateEudrRisk,
   EUDR_SCORED_QUESTIONS,
   getCanonicalValueForEudrRiskQuestion,
+  resolveEudrExpiryDate,
 } from "@/lib/eudr-risk-calculator"
 import {
   AOI_GATE_MITIGATED_ANSWER,
@@ -399,7 +400,7 @@ export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirect
 
     const { data: sessionRow } = await supabase
       .from("assessment_sessions")
-      .select("parent_session_id, metadata")
+      .select("parent_session_id, metadata, created_at")
       .eq("id", sessionId)
       .single()
 
@@ -420,8 +421,13 @@ export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirect
       answersMap[r.question_id] = r.answer_text
     })
 
-    let riskResult = calculateEudrRisk(answersMap)
     const oldMeta = (sessionRow?.metadata as Record<string, unknown>) || {}
+    const existingExpiry =
+      typeof oldMeta.expiry_date === "string" ? oldMeta.expiry_date : null
+    let riskResult = calculateEudrRisk(answersMap, {
+      openedAt: sessionRow.created_at,
+      existingExpiry,
+    })
     const [ddLastRun, aoiMitigated] = await Promise.all([
       resolveDdLastRun(
         supabase,
@@ -434,6 +440,15 @@ export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirect
     riskResult = applyAoiGateToEudrRiskResult(riskResult, ddLastRun, {
       mitigated: aoiMitigated,
     })
+    // Gate / mitigation may rewrite expiry from "today"; lock to open+12m once.
+    riskResult = {
+      ...riskResult,
+      expiryDate: resolveEudrExpiryDate({
+        isAccettabile: riskResult.outcome === "accettabile",
+        openedAt: sessionRow.created_at,
+        existingExpiry,
+      }),
+    }
 
     const ddsOutcome = await computeEudrDdsOutcome(
       supabase,
