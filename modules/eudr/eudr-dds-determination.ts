@@ -28,16 +28,35 @@ export type EudrDdsDeterminationInput = {
   aoiGateTriggered?: boolean
 }
 
+/**
+ * Parse catena answer. Accepts current select values and legacy numeric counts
+ * stored on the same question id before it became "Complessità della catena"
+ * (1–3 → semplice, ≥4 → non_semplice — matches the option copy).
+ */
+export function parseEudrChainComplexity(
+  raw: string | null | undefined
+): EudrChainComplexity | null {
+  const v = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+  if (v === 'semplice' || v === 'non_semplice') return v
+
+  const n = Number.parseInt(v, 10)
+  if (Number.isFinite(n) && n >= 1) {
+    return n < 4 ? 'semplice' : 'non_semplice'
+  }
+  return null
+}
+
 export function determineEudrDdsType(input: EudrDdsDeterminationInput): EudrDdsType {
   if (input.aoiGateTriggered) return 'standard'
   if (!input.isRiskTrascurabile) return 'standard'
   if (input.chainComplexity !== 'semplice') return 'standard'
   if (input.countryCount !== MAX_COUNTRIES_SEMPLIFICATA) return 'standard'
+  // Require an explicit RB code for that single country (do not treat [] as "all RB").
+  if (input.countryRiskCodes.length !== MAX_COUNTRIES_SEMPLIFICATA) return 'standard'
 
-  const allLowRisk =
-    input.countryCount > 0 &&
-    input.countryRiskCodes.every((code) => code.toUpperCase() === 'RB')
-
+  const allLowRisk = input.countryRiskCodes.every((code) => code.toUpperCase() === 'RB')
   if (allLowRisk) return 'semplificata'
 
   return 'standard'

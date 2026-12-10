@@ -1,0 +1,25 @@
+{
+  "description": "Critical EUDR question keys for DDS Standard vs semplificata. If a required id is deleted or renamed in Supabase, update this fixture and the matching constants together — CI asserts they stay in sync.",
+  "required": [
+    {
+      "key": "CHAIN_COMPLEXITY",
+      "id": "a5b6c7d8-e9f0-4a1b-9c2d-3e4f5a6b7c81",
+      "textIncludes": "Complessità della catena",
+      "optionValues": ["semplice", "non_semplice"],
+      "role": "chain_complexity"
+    },
+    {
+      "key": "SPEC_PAESE_GRID",
+      "id": "03dd3221-ba2f-4c83-9148-8fd06f389b0a",
+      "role": "country_count_and_risk_codes"
+    }
+  ],
+  "intentionallyRemoved": [
+    {
+      "key": "NUM_PAESI_EXTRA_UE",
+      "id": "c8d9e0f1-a2b3-4c4d-9e5f-6a7b8c9d0e92",
+      "migration": "20261002170730_eudr_question_text_and_removals.sql",
+      "replacedBy": "CHAIN_COMPLEXITY option copy + SPEC_PAESE_GRID distinct paesi_id"
+    }
+  ]
+}
