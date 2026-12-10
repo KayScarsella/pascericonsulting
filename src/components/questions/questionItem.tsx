@@ -8,6 +8,12 @@ import { YearValuesInput } from "./YearValuesInput"
 import { ResponseUploader } from "./FileUploader"
 import { isQuestionAnsweredByType, isYearValuesQuestionType } from "@core/question-type-utils"
 
+type PrefetchedOption = {
+  label: string
+  value: string
+  extra?: Record<string, unknown>
+}
+
 interface QuestionItemProps {
   question: QuestionWithConfig
   value: AnswerValue
@@ -24,6 +30,10 @@ interface QuestionItemProps {
   uploadReadOnly?: boolean
   /** Optional: render a static display instead of DynamicInput */
   staticDisplayText?: string | null
+  /** Server-resolved async_select options for the current answer. */
+  initialOptions?: PrefetchedOption[]
+  /** Server-resolved supplier name for supplier_manager. */
+  initialSupplierName?: string | null
 }
 
 function QuestionFieldInput({
@@ -33,6 +43,8 @@ function QuestionFieldInput({
   onExtraChange,
   readOnly,
   toolId,
+  initialOptions,
+  initialSupplierName,
 }: {
   question: QuestionWithConfig
   value: AnswerValue
@@ -40,6 +52,8 @@ function QuestionFieldInput({
   onExtraChange?: (extraData: Record<string, unknown> | null) => void
   readOnly?: boolean
   toolId: string
+  initialOptions?: PrefetchedOption[]
+  initialSupplierName?: string | null
 }) {
   if (isYearValuesQuestionType(question.type)) {
     return (
@@ -61,6 +75,8 @@ function QuestionFieldInput({
       onExtraChange={onExtraChange}
       readOnly={readOnly}
       toolId={toolId}
+      initialOptions={initialOptions}
+      initialSupplierName={initialSupplierName}
     />
   )
 }
@@ -78,7 +94,9 @@ export function QuestionItem({
   ,
   inputReadOnly,
   uploadReadOnly,
-  staticDisplayText = null
+  staticDisplayText = null,
+  initialOptions,
+  initialSupplierName,
 }: QuestionItemProps) {
 
   const effectiveInputReadOnly = inputReadOnly ?? readOnly
@@ -136,6 +154,8 @@ export function QuestionItem({
               onExtraChange={onExtraChange}
               readOnly={effectiveInputReadOnly}
               toolId={toolId}
+              initialOptions={initialOptions}
+              initialSupplierName={initialSupplierName}
             />
           )}
         </div>
@@ -183,6 +203,8 @@ export function QuestionItem({
             onExtraChange={onExtraChange}
             readOnly={readOnly}
             toolId={toolId}
+            initialOptions={initialOptions}
+            initialSupplierName={initialSupplierName}
           />
         </div>
 
@@ -251,6 +273,8 @@ export function QuestionItem({
             onExtraChange={onExtraChange}
             readOnly={effectiveInputReadOnly}
             toolId={toolId}
+            initialOptions={initialOptions}
+            initialSupplierName={initialSupplierName}
           />
         )}
       </div>

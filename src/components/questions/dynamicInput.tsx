@@ -36,6 +36,12 @@ export type YearValuesConfig = QuestionConfig & {
   fields?: YearValueField[]
 }
 
+type PrefetchedOption = {
+  label: string
+  value: string
+  extra?: Record<string, unknown>
+}
+
 interface DynamicInputProps {
   type: string
   config: RepeaterConfig 
@@ -44,6 +50,10 @@ interface DynamicInputProps {
   onExtraChange?: (extraData: Record<string, unknown> | null) => void 
   readOnly?: boolean
   toolId?: string
+  /** Server-resolved option(s) for the current async_select value. */
+  initialOptions?: PrefetchedOption[]
+  /** Server-resolved supplier name for supplier_manager. */
+  initialSupplierName?: string | null
 }
 
 // 🛠️ BEST PRACTICE: Interfaccia tipizzata per evitare l'uso di 'any'
@@ -215,7 +225,17 @@ function StaticMultiSelect({ options, value, onChange, placeholder, readOnly }: 
   )
 }
 
-export function DynamicInput({ type, config, value, onChange, onExtraChange, readOnly, toolId}: DynamicInputProps) {
+export function DynamicInput({
+  type,
+  config,
+  value,
+  onChange,
+  onExtraChange,
+  readOnly,
+  toolId,
+  initialOptions,
+  initialSupplierName,
+}: DynamicInputProps) {
   const normalizedType = normalizeQuestionType(type)
 
   if (normalizedType === 'supplier_manager') {
@@ -224,7 +244,8 @@ export function DynamicInput({ type, config, value, onChange, onExtraChange, rea
         value={value as string | null} 
         onChange={onChange} 
         toolId={toolId || ''} 
-        readOnly={readOnly} 
+        readOnly={readOnly}
+        initialSupplierName={initialSupplierName}
       />
     )
   }
@@ -359,6 +380,7 @@ export function DynamicInput({ type, config, value, onChange, onExtraChange, rea
         onExtraChange={onExtraChange}
         readOnly={readOnly}
         toolId={toolId}
+        initialOptions={initialOptions}
       />
     )
   }

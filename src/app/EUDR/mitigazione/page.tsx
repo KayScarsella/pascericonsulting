@@ -1,5 +1,5 @@
 import { getEudrPageContext } from "@/lib/eudr-page-context"
-import { getCachedEudrSessionResponses } from "@/lib/eudr-cache"
+import { getCachedEudrSections, getCachedEudrSessionResponses } from "@/lib/eudr-cache"
 import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
 import { ShieldAlert, ArrowLeft, Shield } from "lucide-react"
@@ -89,22 +89,55 @@ export default async function EudrMitigazionePage({
     (metadata?.operation_name as string) ||
     "Analisi Finale EUDR"
 
-  const [parentResponses, childResponses] = await Promise.all([
+  const metadataDdLastRun = metadata?.dd_last_run as DdLastRunSnapshot | undefined
+
+  type MitigationHistoryRow = {
+    id: string
+    question_id: string
+    previous_answer: string | null
+    new_answer: string
+    mitigated_at: string
+    comment?: string | null
+    file_path?: string | null
+  }
+
+  const historyPromise = (async (): Promise<MitigationHistoryRow[]> => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabase as any)
+        .from("mitigation_history")
+        .select("id, question_id, previous_answer, new_answer, mitigated_at, comment, file_path")
+        .eq("session_id", sessionId)
+        .order("mitigated_at", { ascending: false })
+      return (data as MitigationHistoryRow[] | null) ?? []
+    } catch {
+      return []
+    }
+  })()
+
+  const [
+    parentResponses,
+    childResponses,
+    sections,
+    ddLastRun,
+    aoiMitigated,
+    historyData,
+  ] = await Promise.all([
     session.parent_session_id
       ? getCachedEudrSessionResponses(session.parent_session_id)
       : Promise.resolve([]),
     getCachedEudrSessionResponses(sessionId),
+    getCachedEudrSections(["Analisi Rischio", "Valutazione", "Valutazione Finale"]),
+    resolveDdLastRun(supabase, session.user_id, sessionId, metadataDdLastRun),
+    isAoiGateMitigatedForSession(supabase, sessionId),
+    historyPromise,
   ])
+
   const answersMap: Record<string, string | null> = {}
   for (const row of [...parentResponses, ...childResponses]) {
     answersMap[row.question_id] = row.answer_text
   }
 
-  const metadataDdLastRun = metadata?.dd_last_run as DdLastRunSnapshot | undefined
-  const [ddLastRun, aoiMitigated] = await Promise.all([
-    resolveDdLastRun(supabase, session.user_id, sessionId, metadataDdLastRun),
-    isAoiGateMitigatedForSession(supabase, sessionId),
-  ])
   const result = applyAoiGateToEudrRiskResult(calculateEudrRisk(answersMap), ddLastRun, {
     mitigated: aoiMitigated,
   })
@@ -114,18 +147,12 @@ export default async function EudrMitigazionePage({
     redirect(`/EUDR/risultato?session_id=${sessionId}`)
   }
 
-  const questionIds = failingDetails
-    .map((d) => d.questionId)
-    .filter((id) => id !== AOI_GATE_QUESTION_ID)
-  const { data: questionsData } =
-    questionIds.length > 0
-      ? await supabase.from("questions").select("id, config").in("id", questionIds)
-      : { data: [] as { id: string; config: unknown }[] }
-
   const fileRequiredByQuestion = new Map<string, boolean>()
-  for (const q of questionsData || []) {
-    const config = q.config as { file_upload_enabled?: boolean } | null
-    fileRequiredByQuestion.set(q.id, config?.file_upload_enabled !== false)
+  for (const section of sections) {
+    for (const q of section.questions) {
+      const config = q.config as { file_upload_enabled?: boolean } | null
+      fileRequiredByQuestion.set(q.id, config?.file_upload_enabled !== false)
+    }
   }
 
   const failingQuestions = failingDetails.map((d) => {
@@ -170,50 +197,25 @@ export default async function EudrMitigazionePage({
     }
   })
 
-  let mitigationHistory: {
-    id: string
-    question_id: string
-    previous_answer: string | null
-    new_answer: string
-    mitigated_at: string
-    previous_label?: string
-    new_label?: string
-    comment?: string | null
-    file_path?: string | null
-  }[] = []
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: historyData } = await (supabase as any)
-      .from("mitigation_history")
-      .select("id, question_id, previous_answer, new_answer, mitigated_at, comment, file_path")
-      .eq("session_id", sessionId)
-      .order("mitigated_at", { ascending: false }) as {
-      data: Omit<(typeof mitigationHistory)[0], "previous_label" | "new_label">[] | null
+  const mitigationHistory = historyData.map((h) => {
+    const scoredQ = EUDR_SCORED_QUESTIONS.find((sq) => sq.id === h.question_id)
+    const isAoi = h.question_id === AOI_GATE_QUESTION_ID
+    return {
+      ...h,
+      previous_label: isAoi
+        ? aoiGateAnswerLabel(h.previous_answer)
+        : scoredQ
+          ? getEudrLabelForRaw(scoredQ.labels, h.previous_answer)
+          : (h.previous_answer ?? "—"),
+      new_label: isAoi
+        ? aoiGateAnswerLabel(h.new_answer)
+        : scoredQ
+          ? getEudrLabelForRaw(scoredQ.labels, h.new_answer)
+          : h.new_answer,
+      comment: h.comment ?? null,
+      file_path: h.file_path ?? null,
     }
-    if (historyData) {
-      mitigationHistory = historyData.map((h) => {
-        const scoredQ = EUDR_SCORED_QUESTIONS.find((sq) => sq.id === h.question_id)
-        const isAoi = h.question_id === AOI_GATE_QUESTION_ID
-        return {
-          ...h,
-          previous_label: isAoi
-            ? aoiGateAnswerLabel(h.previous_answer)
-            : scoredQ
-              ? getEudrLabelForRaw(scoredQ.labels, h.previous_answer)
-              : (h.previous_answer ?? "—"),
-          new_label: isAoi
-            ? aoiGateAnswerLabel(h.new_answer)
-            : scoredQ
-              ? getEudrLabelForRaw(scoredQ.labels, h.new_answer)
-              : h.new_answer,
-          comment: h.comment ?? null,
-          file_path: h.file_path ?? null,
-        }
-      })
-    }
-  } catch {
-    // ignore
-  }
+  })
 
   const mitigationCount =
     mitigationHistory.length > 0

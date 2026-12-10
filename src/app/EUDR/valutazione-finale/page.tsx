@@ -1,12 +1,8 @@
 import { Suspense } from "react"
 import type { ComponentProps } from "react"
 import { getEudrPageContext } from "@/lib/eudr-page-context"
-import {
-  getCachedEudrSections,
-  getCachedEudrSessionResponses,
-  type EudrCachedResponse,
-  type EudrCachedSection,
-} from "@/lib/eudr-cache"
+import { type EudrCachedResponse, type EudrCachedSection } from "@/lib/eudr-cache"
+import { getEudrSectionListPayload } from "@/lib/eudr-section-list-payload"
 import { EUDR_TOOL_ID } from "@core/constants"
 import { EUDR_PREFILL_VERSION } from "@/lib/eudr-question-ids"
 import { redirect } from "next/navigation"
@@ -109,8 +105,8 @@ async function ValutazioneFinaleBody({
   const groupNames = isAnalisiFinale
     ? ["Analisi Rischio", "Valutazione", "Valutazione Finale"]
     : ["Analisi Rischio", "Valutazione"]
-  const sectionsPromise = getCachedEudrSections(groupNames)
 
+  let needsFreshResponses = false
   if (isAnalisiFinale && !isPrefillStampCurrent(metadata)) {
     await materializeEudrFinalPrefillForSession(
       supabase,
@@ -118,12 +114,17 @@ async function ValutazioneFinaleBody({
       sessionId,
       "final-page-load"
     )
+    needsFreshResponses = true
   }
 
-  const [sections, childResponses] = await Promise.all([
-    sectionsPromise,
-    getCachedEudrSessionResponses(sessionId),
-  ])
+  const {
+    sections,
+    responses: childResponses,
+    resolvedOptionsByQuestionId,
+    resolvedSupplierNames,
+  } = await getEudrSectionListPayload(groupNames, sessionId, {
+    freshResponses: needsFreshResponses,
+  })
 
   const configuredSections = sections.map((section) =>
     configureSection(section, isAnalisiFinale)
@@ -193,6 +194,8 @@ async function ValutazioneFinaleBody({
         userResponses={asResponses(childResponses)}
         toolId={EUDR_TOOL_ID}
         sessionId={sessionId}
+        resolvedOptionsByQuestionId={resolvedOptionsByQuestionId}
+        resolvedSupplierNames={resolvedSupplierNames}
         onCompleteAction={isAnalisiFinale ? finalizeEudrAnalisi : processEudrValutazione}
       />
     </div>

@@ -1,12 +1,8 @@
 import { Suspense } from "react"
 import type { ComponentProps } from "react"
 import { getEudrPageContext } from "@/lib/eudr-page-context"
-import {
-  getCachedEudrSections,
-  getCachedEudrSessionResponses,
-  touchEudrSearch,
-  type EudrCachedResponse,
-} from "@/lib/eudr-cache"
+import { touchEudrSearch, type EudrCachedResponse } from "@/lib/eudr-cache"
+import { getEudrSectionListPayload } from "@/lib/eudr-section-list-payload"
 import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
 import { ShieldAlert, FilePlus } from "lucide-react"
@@ -107,8 +103,7 @@ async function RiskAnalysisSections({
   role: string
 }) {
   const { supabase } = await getEudrPageContext()
-  const sectionsPromise = getCachedEudrSections(["Analisi Rischio"])
-  const responsesPromise = getCachedEudrSessionResponses(sessionId)
+  const payloadPromise = getEudrSectionListPayload(["Analisi Rischio"], sessionId)
 
   const { data: sessionInfo, error: sessionError } = await supabase
     .from("assessment_sessions")
@@ -128,10 +123,12 @@ async function RiskAnalysisSections({
     redirect(`/EUDR/valutazione-finale?session_id=${sessionId}`)
   }
 
-  const [sections, userResponses] = await Promise.all([
-    sectionsPromise,
-    responsesPromise,
-  ])
+  const {
+    sections,
+    responses: userResponses,
+    resolvedOptionsByQuestionId,
+    resolvedSupplierNames,
+  } = await payloadPromise
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -142,6 +139,8 @@ async function RiskAnalysisSections({
         sessionId={sessionId}
         defaultOpen={true}
         defaultMode="edit"
+        resolvedOptionsByQuestionId={resolvedOptionsByQuestionId}
+        resolvedSupplierNames={resolvedSupplierNames}
         onCompleteAction={processPrimaFaseEUDR}
       />
     </div>
