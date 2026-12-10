@@ -32,7 +32,8 @@ const METHODOLOGY_BULLETS = [
   'Il fornitore indica che il dataset non è provato per analisi areali rigorose EUDR; va usato come screening insieme ad altre evidenze.',
   'Rigorosità EUDR: nessun automatismo è al 100%; JRC GFC2020 è fonte non obbligatoria ma allineata al cut-off; logica raffinata (foresta 2020 + loss successiva + soglia ha) riduce falsi positivi.',
   'Data di taglio vs anno Hansen: se il taglio è a fine anno e la loss cade nello stesso anno, Hansen non distingue mese — usare compositi Sentinel-2 per anno o verifica manuale. Rosso = dall’anno di taglio in poi (≥); blu = solo anni precedenti.',
-  'JRC GFC2020 V3 (10 m) per foresta al 31/12/2020 e gate raffinato con soglia 0,5 ha dove possibile.',
+  'JRC GFC2020 V4 (10 m) + GFT subtypes V2 per foresta al 31/12/2020 e gate raffinato con soglia 0,5 ha; sotto soglia nessun hard gate su Hansen dell’intera AOI.',
+  'Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art. 9–11 EUDR).',
   'Per frequenza maggiore (es. Sentinel-2 ogni ~5 giorni) servono time-series dedicate oltre questo screening.',
 ]
 
@@ -102,10 +103,24 @@ export function buildDdReportPayload(
     } else {
       ui_blocks.push({
         heading: 'Logica screening',
-        body: 'Logica raffinata disponibile — sotto soglia ha → gate su base Hansen se applicabile.',
+        body: 'Sotto soglia 0,5 ha su foresta 2020: evidenza insufficiente / non forest-aligned — nessun hard gate su Hansen dell’intera AOI.',
       })
     }
   }
+
+  if (ddSnapshot.planted_soft_flag) {
+    ui_blocks.push({
+      heading: 'Soft-flag planted',
+      body:
+        (ddSnapshot.advisory_notes || []).find((n) => n.toLowerCase().includes('planted')) ||
+        'Probabile harvest su planted/plantation — mitigazione documentale consigliata.',
+    })
+  }
+
+  ui_blocks.push({
+    heading: 'Nota legale',
+    body: 'Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art. 9–11 EUDR).',
+  })
 
   ui_blocks.push({
     heading: 'Risultato numerico',
@@ -119,7 +134,7 @@ export function buildDdReportPayload(
     const soglia =
       r.loss_on_forest_2020_post_eudr_ha != null && r.loss_on_forest_2020_post_eudr_ha >= 0.5
         ? 'sopra soglia 0,5 ha → evidenza EUDR-raffinata.'
-        : 'sotto soglia 0,5 ha o assente → gate non attivato solo su questa evidenza.'
+        : 'sotto soglia 0,5 ha o assente → evidenza insufficiente / non forest-aligned; nessun hard gate su Hansen dell’intera AOI.'
     ui_blocks.push({
       heading: 'JRC GFC2020 (foresta al 31/12/2020)',
       body: `Nell'Area Di Interesse ≈ ${r.forest_2020_ha_in_aoi.toFixed(2)} ha (${pct}). Loss Hansen dopo il 2020 su quella foresta ≈ ${lossHa} — ${soglia}`,

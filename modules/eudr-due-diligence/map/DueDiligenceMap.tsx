@@ -439,10 +439,13 @@ export function DueDiligenceMap({
         )}
         {forest2020TilesUrlTemplate && (
           <p>
-            <strong>Verde:</strong> area classificata <strong>foresta al 31/12/2020</strong> (JRC GFC2020 V3, 10 m).
+            <strong>Verde:</strong> area classificata <strong>foresta al 31/12/2020</strong> (JRC GFC2020 V4, 10 m).
             Non è l&apos;unica fonte ammessa dall&apos;UE ma è quella esplicitamente legata al cut-off EUDR.
           </p>
         )}
+        <p className="text-slate-600">
+          Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art. 9–11 EUDR).
+        </p>
         {activeYearEntry && (
           <p>
             <strong>Sentinel-2 {selectedYear}:</strong> composito annuale ad alta risoluzione sull&apos;area di

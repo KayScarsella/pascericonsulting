@@ -3,12 +3,14 @@
  * e, se è nota la data di taglio, con anno di loss ≥ max(2021, anno di taglio) (non basta loss solo negli anni prima del taglio).
  *
  * Logica raffinata (consigliata per EUDR):
- * - JRC GFC2020 V3 definisce "foresta" al cut-off come da regolamento.
+ * - JRC GFC2020 V4 definisce "foresta" al cut-off come da regolamento (GFT V2 informativo).
  * - Hansen lossyear ≥ 21 = loss in anni ≥ 2021. Intersecando con foresta 2020 si ottiene
  *   evidenza più diretta di area che era foresta al 2020 e risulta loss successiva.
  * - Soglia minima area (ha) su foresta 2020 per attivare il gate → riduce falsi positivi.
  * - Se JRC non è stato calcolato non c'è un verdetto: l'analisi non si completa.
- *   Con JRC ok ma sotto soglia, il gate Hansen (tendenza inclusa) resta quello già in uso.
+ * - Sotto soglia (modalità base): nessun hard gate su Hansen dell'intera AOI (evita FP fuori foresta 2020).
+ * - Soft-flag planted: alta quota di loss raffinata su GFT 20 → advisory, non hard automatico
+ *   (salvo loss non-planted ≥ soglia). Degrado: fuori dal hard gate.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -16,7 +18,13 @@ import type { Database } from '@core/types/supabase'
 import type { LossYearHistogram, RunMetadata } from './types/due-diligence-run'
 import type { RiskCalculationResult, RiskDetail } from '@core/risk-calculator'
 import { RISK_THRESHOLD } from '@core/risk-calculator'
-import { DEFAULT_MIN_LOSS_ON_FOREST_HA } from './constants/eudr-aoi-gate'
+import {
+  DEFAULT_MIN_LOSS_ON_FOREST_HA,
+  PLANTED_LOSS_SOFT_FLAG_SHARE,
+  EUDR_AOI_LEGAL_NOTICE,
+  BASE_MODE_INSUFFICIENT_EVIDENCE_IT,
+  PLANTED_HARVEST_SOFT_FLAG_IT,
+} from './constants/eudr-aoi-gate'
 import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from './constants/hansen-version'
 
 /** Persisted on assessment_sessions.metadata after each completed AOI run */
@@ -35,13 +43,22 @@ export type DdLastRunSnapshot = {
   gate_uses_jrc_gfc2020?: boolean
   /** ha di loss post-2020 su foresta 2020 (se calcolato) */
   loss_on_forest_2020_post_eudr_ha?: number | null
-  /** 'raffinata' = JRC∩Hansen ≥ soglia; 'base' = JRC ok ma sotto soglia */
+  /** 'raffinata' = JRC∩Hansen ≥ soglia; 'base' = JRC ok ma sotto soglia (no hard gate) */
   logic_mode?: 'raffinata' | 'base'
-  /** Avvisi non vincolanti (es. Hansen solo annuale, stesso anno taglio) */
+  /** Avvisi non vincolanti (es. Hansen solo annuale, stesso anno taglio, soft-flag planted) */
   advisory_notes?: string[]
+  /**
+   * Soft-flag: quota elevata di loss raffinata su GFT planted → advisory, non hard gate.
+   */
+  planted_soft_flag?: boolean
+  /** Quota 0–1 di loss raffinata su planted (se calcolata). */
+  planted_share_of_refined_loss?: number | null
+  /** Notice legale breve (screening non vincolante / Art. 9–11). */
+  legal_notice?: string
   /**
    * Loss nell'ultimo anno Hansen disponibile con data di taglio successiva
    * (il gate classico non conterebbe quella loss) → evidenza «Tendenza deforestazione».
+   * Solo in modalità raffinata (≥0,5 ha su foresta 2020).
    */
   tendenza_deforestazione?: boolean
   /**
@@ -304,11 +321,21 @@ export function applyTendenzaRuleToSnapshot(
     !snapshotHasTendenzaReason(snapshot.reasons) &&
     snapshot.tendenza_deforestazione !== true
 
-  const tendenza = detectTendenzaDeforestazione({
-    cuttingYear,
-    classicGateTriggered: classicTriggered,
-    histogram,
-  })
+  /** Tendenza hard solo in logica raffinata (≥0,5 ha su foresta 2020); base mode non hard-triggera. */
+  const lossHa = snapshot.loss_on_forest_2020_post_eudr_ha
+  const isRaffinata =
+    snapshot.logic_mode === 'raffinata' ||
+    (snapshot.logic_mode == null &&
+      lossHa != null &&
+      lossHa >= DEFAULT_MIN_LOSS_ON_FOREST_HA)
+  const tendenza =
+    isRaffinata &&
+    snapshot.planted_soft_flag !== true &&
+    detectTendenzaDeforestazione({
+      cuttingYear,
+      classicGateTriggered: classicTriggered,
+      histogram,
+    })
 
   if (!tendenza || cuttingYear == null) {
     return { ...snapshot, tendenza_rule_applied: true }
@@ -368,15 +395,42 @@ export function alignReportGateWithSnapshot<T extends DdReportGateFields>(
 }
 
 /**
+ * Soft-flag planted: alta quota di loss raffinata su GFT planted (20) e loss non-planted
+ * sotto la MMU → advisory invece di hard non-accettabile.
+ * Commodity wood/planted non è ancora nel contesto AOI: soft-flag basato sulla sola share.
+ */
+export function shouldSoftFlagPlantedLoss(args: {
+  refinedLossHa: number
+  plantedLossHa: number | null | undefined
+  plantedShare: number | null | undefined
+  minHa?: number
+  softShare?: number
+}): boolean {
+  const minHa = args.minHa ?? DEFAULT_MIN_LOSS_ON_FOREST_HA
+  const softShare = args.softShare ?? PLANTED_LOSS_SOFT_FLAG_SHARE
+  const plantedHa = args.plantedLossHa
+  const share = args.plantedShare
+  if (plantedHa == null || share == null || !Number.isFinite(plantedHa) || !Number.isFinite(share)) {
+    return false
+  }
+  if (args.refinedLossHa < minHa) return false
+  if (share < softShare) return false
+  const nonPlantedHa = Math.max(0, args.refinedLossHa - plantedHa)
+  return nonPlantedHa < minHa
+}
+
+/**
  * Costruisce snapshot e flag da RunMetadata completata.
- * Priorità: se eudr_refined è ok e ha loss su foresta 2020 ≥ soglia → gate con motivazione JRC.
- * Se JRC è ok ma sotto soglia, il gate resta sullo screening Hansen (tendenza inclusa).
+ * Priorità: se eudr_refined è ok e ha loss su foresta 2020 ≥ soglia → gate con motivazione JRC
+ * (salvo soft-flag planted). Sotto soglia (base): nessun hard gate su Hansen dell'intera AOI.
  * Se JRC non è stato calcolato, nessun verdetto Hansen-only.
  */
 export function buildDdLastRunSnapshot(meta: RunMetadata): DdLastRunSnapshot {
   const histogramAll = meta.lossyear_histogram
   const refined = meta.eudr_refined
   const lossHaOnForest = refined?.loss_on_forest_2020_post_eudr_ha ?? null
+  const plantedLossHa = refined?.loss_on_planted_2020_post_eudr_ha ?? null
+  const plantedShare = refined?.planted_share_of_refined_loss ?? null
   const forestHist = refined?.lossyear_histogram_on_forest_2020
   const jrcOk = refined?.jrc_assessment_ok === true
   const minHa = DEFAULT_MIN_LOSS_ON_FOREST_HA
@@ -419,25 +473,35 @@ export function buildDdLastRunSnapshot(meta: RunMetadata): DdLastRunSnapshot {
     }
   }
 
-  let triggersFromHansenFallback = false
-  if (jrcOk && !gateUsesJrc && lossPixelCount > 0) {
-    if (minGateYear != null) {
-      triggersFromHansenFallback = hasLossFromCalendarYearInclusive(histogramAll, minGateYear)
-    } else {
-      triggersFromHansenFallback = has_loss_after_eudr_cutoff
-    }
+  const planted_soft_flag =
+    triggersFromRefined &&
+    lossHaOnForest != null &&
+    shouldSoftFlagPlantedLoss({
+      refinedLossHa: lossHaOnForest,
+      plantedLossHa,
+      plantedShare,
+      minHa,
+    })
+
+  if (planted_soft_flag) {
+    triggersFromRefined = false
   }
+
+  /** Base/fallback: non hard-triggerare su Hansen dell'intera AOI (falsi positivi fuori foresta 2020). */
+  const triggersFromHansenFallback = false
 
   const classicTriggered = triggersFromRefined || triggersFromHansenFallback
 
-  /** Preferisci histogram su foresta 2020 se JRC ok; altrimenti Hansen completo. */
+  /** Tendenza solo in modalità raffinata (≥0,5 ha su foresta 2020). */
   const histForTrend =
     gateUsesJrc && forestHist && typeof forestHist === 'object' && Object.keys(forestHist).length > 0
       ? forestHist
-      : histogramAll
+      : null
 
   const tendenza_deforestazione =
-    jrcOk &&
+    gateUsesJrc &&
+    !planted_soft_flag &&
+    histForTrend != null &&
     detectTendenzaDeforestazione({
       cuttingYear: hasValidCutting ? cuttingYear : null,
       classicGateTriggered: classicTriggered,
@@ -458,20 +522,25 @@ export function buildDdLastRunSnapshot(meta: RunMetadata): DdLastRunSnapshot {
         reasons.push(
           `Evidenza EUDR-raffinata: loss su foresta al 2020 (JRC GFC2020) con anno di loss ≥ ${minGateYear ?? EUDR_FIRST_LOSS_CALENDAR_YEAR}, circa ${lossHaOnForest.toFixed(2)} ha (soglia ${minHa} ha).`
         )
-      } else if (triggersFromHansenFallback) {
-        reasons.push(
-          minGateYear != null
-            ? `Rilevata perdita forestale Hansen nell'AOI con anno di loss ≥ ${minGateYear} (allineato a data di taglio e cutoff EUDR).`
-            : 'Verifica: Ogni perdita FORESTALE rilevata dopo il 31/12/2020 all’interno della maschera forestale 2020 costituisce una "evidenza" di possibile non conformità.'
-        )
       }
     }
   }
 
   const advisory_notes: string[] = []
+  advisory_notes.push(EUDR_AOI_LEGAL_NOTICE)
   advisory_notes.push(
     'Hansen fornisce un anno di loss per pixel, non la data esatta. Per una visione più vicina alla data di taglio servono immagini Sentinel-2 (compositi per anno nella mappa) o analisi mensile dedicate.'
   )
+  if (jrcOk && !gateUsesJrc) {
+    advisory_notes.push(BASE_MODE_INSUFFICIENT_EVIDENCE_IT)
+  }
+  if (planted_soft_flag) {
+    const pct =
+      plantedShare != null && Number.isFinite(plantedShare)
+        ? ` (~${Math.round(plantedShare * 100)}% della loss raffinata su planted)`
+        : ''
+    advisory_notes.push(`${PLANTED_HARVEST_SOFT_FLAG_IT}${pct}`)
+  }
   if (meta.cutting_date_iso && /^\d{4}/.test(meta.cutting_date_iso)) {
     const cy = parseInt(meta.cutting_date_iso.slice(0, 4), 10)
     const cuttingBand = cy - 2000
@@ -505,6 +574,9 @@ export function buildDdLastRunSnapshot(meta: RunMetadata): DdLastRunSnapshot {
     ...(gateUsesJrc ? { gate_uses_jrc_gfc2020: true } : {}),
     ...(lossHaOnForest != null ? { loss_on_forest_2020_post_eudr_ha: lossHaOnForest } : {}),
     logic_mode,
+    ...(planted_soft_flag ? { planted_soft_flag: true } : {}),
+    ...(plantedShare != null ? { planted_share_of_refined_loss: plantedShare } : {}),
+    legal_notice: EUDR_AOI_LEGAL_NOTICE,
     ...(advisory_notes.length > 0 ? { advisory_notes } : {}),
   }
 }

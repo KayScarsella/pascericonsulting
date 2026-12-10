@@ -456,10 +456,15 @@ async function runDueDiligenceWithNormalized(
       cutting_date_iso: cuttingDate,
       eudr_refined: {
         jrc_gfc2020_dataset_id: assessment.jrc_gfc2020_dataset_id,
+        jrc_gfc2020_version: assessment.jrc_gfc2020_version,
+        jrc_gft_version: assessment.jrc_gft_version,
+        jrc_dataset_citation: assessment.jrc_dataset_citation,
         forest_2020_ha_in_aoi: assessment.forest_2020_ha_in_aoi,
         forest_2020_pct_aoi: assessment.forest_2020_pct_aoi,
         loss_on_forest_2020_post_eudr_ha: assessment.loss_on_forest_2020_post_eudr_ha,
         loss_pixel_count_on_forest_2020_post_eudr: assessment.loss_pixel_count_on_forest_2020_post_eudr,
+        loss_on_planted_2020_post_eudr_ha: assessment.loss_on_planted_2020_post_eudr_ha,
+        planted_share_of_refined_loss: assessment.planted_share_of_refined_loss,
         jrc_assessment_ok: assessment.jrc_assessment_ok,
         ...(assessment.lossyear_histogram_on_forest_2020
           ? { lossyear_histogram_on_forest_2020: assessment.lossyear_histogram_on_forest_2020 }

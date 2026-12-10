@@ -34,10 +34,20 @@ export interface RunMetadata {
    */
   eudr_refined?: {
     jrc_gfc2020_dataset_id: string
+    /** Versione GFC persistita sul run (es. V4) — storici restano leggibili */
+    jrc_gfc2020_version?: string
+    /** Versione GFT subtypes (es. V2) */
+    jrc_gft_version?: string
+    /** Citazione dataset (no claim di accuracy uplift certificato) */
+    jrc_dataset_citation?: string
     forest_2020_ha_in_aoi: number | null
     forest_2020_pct_aoi: number | null
     loss_on_forest_2020_post_eudr_ha: number | null
     loss_pixel_count_on_forest_2020_post_eudr: number | null
+    /** ha loss raffinata su GFT planted (20); per soft-flag */
+    loss_on_planted_2020_post_eudr_ha?: number | null
+    /** Quota 0–1 di loss raffinata su planted */
+    planted_share_of_refined_loss?: number | null
     jrc_assessment_ok: boolean
     jrc_assessment_error?: string
     /** Istogramma lossyear su pixel foresta JRC 2020 (solo band ≥21) — per gate rispetto all'anno di taglio */
