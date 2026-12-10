@@ -163,11 +163,16 @@ function hasLossFromCutYear(metadata: RunMetadata): boolean {
 function hasTendenzaDeforestazione(metadata: RunMetadata): boolean {
   const iso = metadata.cutting_date_iso
   if (!iso || !/^\d{4}/.test(iso) || !metadata.lossyear_histogram) return false
+  const refinedHa = metadata.eudr_refined?.loss_on_forest_2020_post_eudr_ha
+  // Tendenza hard solo con evidenza raffinata ≥0,5 ha (no hard in base mode).
+  if (refinedHa == null || refinedHa < 0.5) return false
   const y = parseInt(iso.slice(0, 4), 10)
   if (!Number.isFinite(y)) return false
   if (y <= HANSEN_LAST_LOSS_CALENDAR_YEAR) return false
   if (hasLossFromCutYear(metadata)) return false
-  return Object.entries(metadata.lossyear_histogram).some(([key, count]) => {
+  const forestHist = metadata.eudr_refined?.lossyear_histogram_on_forest_2020
+  const hist = forestHist && Object.keys(forestHist).length > 0 ? forestHist : metadata.lossyear_histogram
+  return Object.entries(hist).some(([key, count]) => {
     const band = Number(key)
     const calendarYear = band >= 1 && band <= 99 ? 2000 + band : band
     return calendarYear === HANSEN_LAST_LOSS_CALENDAR_YEAR && Number(count) > 0
@@ -620,7 +625,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                     </span>
                   ) : (
                     <span className="rounded-full bg-slate-100 border border-slate-300 px-3 py-1 text-xs font-medium text-slate-800">
-                      Logica raffinata disponibile — sotto soglia ha → gate su base Hansen se applicabile
+                      Sotto soglia 0,5 ha — nessun hard gate (evidenza non forest-aligned)
                     </span>
                   )}
                 </div>
@@ -688,10 +693,28 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                         {metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha != null &&
                         metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha >= 0.5
                           ? 'sopra soglia 0,5 ha → evidenza EUDR-raffinata.'
-                          : 'sotto soglia 0,5 ha o assente → gate non attivato solo su questa evidenza.'}
+                          : 'sotto soglia 0,5 ha o assente → evidenza insufficiente / non forest-aligned; nessun hard gate su Hansen dell’intera AOI.'}
                       </p>
                     )}
-                  {/* Contesto degrado: tipi foresta al 2020 (JRC subtypes V1) — solo informativo */}
+                  {metadata.eudr_refined?.jrc_assessment_ok &&
+                    metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha != null &&
+                    metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha < 0.5 && (
+                      <p className="text-xs text-slate-800 rounded-md border border-slate-300 bg-slate-50 px-3 py-2">
+                        Evidenza insufficiente e non allineata alla foresta 2020: la loss raffinata è sotto
+                        0,5 ha. Non si produce un esito hard «non accettabile» sulla sola base Hansen
+                        sull&apos;intera AOI.
+                      </p>
+                    )}
+                  {metadata.eudr_refined?.planted_share_of_refined_loss != null &&
+                    metadata.eudr_refined.planted_share_of_refined_loss >= 0.7 &&
+                    (metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha ?? 0) >= 0.5 && (
+                      <p className="text-xs text-amber-950 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
+                        Probabile harvest su planted/plantation — mitigazione documentale consigliata
+                        (~{Math.round(metadata.eudr_refined.planted_share_of_refined_loss * 100)}% della
+                        loss raffinata su planted). Non attiva da sola un hard «non accettabile».
+                      </p>
+                    )}
+                  {/* Contesto degrado: tipi foresta al 2020 (JRC subtypes) — solo informativo, fuori hard gate */}
                   {metadata.forest_types_2020?.ok &&
                     metadata.forest_types_2020.ha_forest_typed_total != null &&
                     metadata.forest_types_2020.ha_forest_typed_total > 0 && (
@@ -713,7 +736,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                           </span>
                           . Il degrado EUDR riguarda in particolare transizioni da primaria/naturale verso
                           piantagione <em>dopo</em> il 2020 — qui abbiamo solo la fotografia al cut-off, non
-                          l&apos;evoluzione temporale automatica.
+                          l&apos;evoluzione temporale automatica (fuori dal hard gate).
                         </p>
                       </div>
                     )}
@@ -722,6 +745,13 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                       Tipi foresta JRC non disponibili: {metadata.forest_types_2020.error ?? '—'}
                     </p>
                   )}
+                  <p className="text-[11px] text-slate-600 rounded-md border border-slate-200 bg-white px-2 py-1.5">
+                    Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art.
+                    9–11 EUDR).
+                    {metadata.eudr_refined?.jrc_dataset_citation
+                      ? ` Dataset: ${metadata.eudr_refined.jrc_dataset_citation}`
+                      : ''}
+                  </p>
                   <details className="rounded-md border border-amber-100 bg-amber-50/60 p-2 text-[11px] text-amber-950">
                     <summary className="cursor-pointer font-medium">Fonte dati e limiti</summary>
                     <ul className="mt-2 list-disc pl-4 space-y-1 text-amber-900/95">
@@ -752,8 +782,9 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                         run (JRC ∩ Hansen / soglie).
                       </li>
                       <li>
-                        Questo flusso usa <strong>JRC GFC2020 V3</strong> (10 m) per mostrare la foresta al
-                        31/12/2020 e, dove possibile, per il gate raffinato con soglia 0,5 ha.
+                        Questo flusso usa <strong>JRC GFC2020 V4</strong> + <strong>GFT subtypes V2</strong>{' '}
+                        (10 m) per la foresta al 31/12/2020 e, sopra soglia 0,5 ha, per il gate raffinato.
+                        Non si afferma un uplift di accuratezza certificato rispetto a V3.
                       </li>
                       <li>
                         Per <strong>frequenza maggiore</strong> (es. Sentinel-2 ogni ~5 giorni) servono

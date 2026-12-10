@@ -1,7 +1,7 @@
 /**
  * Valutazione AOI allineata al contesto EUDR (Reg. UE 2023/1115):
  * - Cut-off 31/12/2020: nessuna messa a mercato se deforestazione/degrado dopo quella data.
- * - Definizione "foresta" come da regolamento → JRC GFC2020 V3 (10 m, band Map=1).
+ * - Definizione "foresta" come da regolamento → JRC GFC2020 V4 (10 m, band Map=1).
  * - Hansen GFC: stand-replacement loss annuale ~30 m — utile ma non provato per analisi areali rigorose.
  *
  * Logica:
@@ -10,12 +10,28 @@
  * 3) Soglia minima area (default 0,5 ha) per ridurre falsi positivi.
  * 4) Il calcolo è per particella (reduceRegions), senza unire le geometrie e senza reproject.
  *    Se un batch JRC fallisce anche dopo lo split, l'analisi va in errore: niente esito solo Hansen.
+ * 5) Planted (GFT 20) resta nella maschera foresta; si misura anche la quota di loss raffinata su planted (soft-flag a valle).
  */
 
 import { ensureEarthEngineInitialized } from './initialize'
 import { HANSEN_ASSET, PIXEL_AREA_M2 } from './runForestLossForAoi'
 import type { LossYearHistogram } from '../../types/due-diligence-run'
 import { batchAoiGeometries, type AoiGeometry } from '../../prepareAoiGeometry'
+import {
+  JRC_GFC2020_ASSET,
+  JRC_GFC2020_SUBTYPES_ASSET,
+  JRC_GFC2020_CITATION,
+  JRC_GFC2020_VERSION_LABEL,
+  JRC_GFT_VERSION_LABEL,
+} from '../../constants/jrc-gfc2020'
+
+export {
+  JRC_GFC2020_ASSET,
+  JRC_GFC2020_SUBTYPES_ASSET,
+  JRC_GFC2020_CITATION,
+  JRC_GFC2020_VERSION_LABEL,
+  JRC_GFT_VERSION_LABEL,
+} from '../../constants/jrc-gfc2020'
 
 type EarthEngineComputed = {
   getInfo: (cb: (result: unknown, error?: Error) => void) => void
@@ -47,14 +63,12 @@ type EarthEngineClient = {
 const HANSEN_SCALE_M = 30
 const JRC_SCALE_M = 10
 const TILE_SCALE = 4
-/** JRC GFC2020 V3 — foresta al 31/12/2020, definizione EUDR/FAO-FRA. */
-export const JRC_GFC2020_ASSET = 'JRC/GFC2020/V3'
-/** JRC forest types 2020 V1 — primary / naturally regenerating / planted (contesto degrado EUDR). */
-export const JRC_GFC2020_SUBTYPES_ASSET = 'JRC/GFC2020_subtypes/V1'
 /** Pixel 10 m → 100 m² */
 const SUBTYPES_PIXEL_M2 = 100
 /** Hansen lossyear band ≥ 21 → anno calendario ≥ 2021. */
 export const HANSEN_POST_EUDR_MIN_BAND = 21
+/** GFT Map value for planted / plantation forest. */
+const GFT_PLANTED_MAP_VALUE = 20
 
 type BatchSums = {
   areaM2: number
@@ -186,6 +200,12 @@ export interface EudrAoiAssessmentResult {
   hansen_dataset_id: string
   /** Dataset JRC usato per foresta 2020 */
   jrc_gfc2020_dataset_id: string
+  /** Label versione GFC (es. V4) persistita sul run */
+  jrc_gfc2020_version: string
+  /** Label versione GFT subtypes (es. V2) */
+  jrc_gft_version: string
+  /** Citazione dataset per report / metadati (no claim di accuracy uplift) */
+  jrc_dataset_citation: string
   /** Area AOI (ha) */
   aoi_area_ha: number
   /** Area classificata foresta JRC al 2020 nell'AOI (ha, scale 10 m) */
@@ -203,6 +223,13 @@ export interface EudrAoiAssessmentResult {
   loss_pixel_count_on_forest_2020_post_eudr: number | null
   /** ha di loss post-2020 su foresta 2020 (pixel * 900 m²) */
   loss_on_forest_2020_post_eudr_ha: number | null
+  /**
+   * ha di loss raffinata (post-2020 ∩ foresta JRC) che cade su GFT planted (20).
+   * Best-effort; null se il reduce subtypes×loss fallisce.
+   */
+  loss_on_planted_2020_post_eudr_ha: number | null
+  /** Quota 0–1 di loss raffinata su planted; null se non calcolabile. */
+  planted_share_of_refined_loss: number | null
   /** true se assessment JRC è stato calcolato senza errore */
   jrc_assessment_ok: boolean
   /** messaggio se JRC fallito */
@@ -210,6 +237,7 @@ export interface EudrAoiAssessmentResult {
   /**
    * Contesto degrado: ripartizione tipi foresta al 2020 nell'AOI (solo dove foresta JRC).
    * Valori Map: 1 = naturally regenerating, 10 = primary, 20 = planted. Snapshot, nessun anno di degrado.
+   * Non entra nel hard gate.
    */
   forest_types_2020?: {
     dataset_id: string
@@ -313,6 +341,36 @@ async function reduceSubtypes(
 }
 
 /**
+ * Pixel Hansen di loss post-EUDR ∩ foresta JRC ∩ GFT planted (20).
+ * Best-effort: planted resta nella maschera gate; serve solo alla soft-flag share.
+ */
+async function reducePlantedRefinedLossPixels(
+  ee: EarthEngineClient,
+  geometries: AoiGeometry[]
+): Promise<number> {
+  const regions = featureCollection(ee, geometries)
+  const lossyear = ee.Image(HANSEN_ASSET).select('lossyear')
+  const hasLoss = lossyear.gt(0)
+  const forest2020 = ee.Image(JRC_GFC2020_ASSET).select('Map').eq(1)
+  const planted = ee.Image(JRC_GFC2020_SUBTYPES_ASSET).select('Map').eq(GFT_PLANTED_MAP_VALUE)
+  const postEudrLoss = lossyear.gte(HANSEN_POST_EUDR_MIN_BAND).and(hasLoss)
+  const maskedPlanted = lossyear
+    .updateMask(postEudrLoss)
+    .updateMask(forest2020)
+    .updateMask(planted)
+    .rename('lossyear')
+  const raw = await getInfoPromise(
+    maskedPlanted.reduceRegions({
+      collection: regions,
+      reducer: ee.Reducer.frequencyHistogram(),
+      scale: HANSEN_SCALE_M,
+      tileScale: TILE_SCALE,
+    })
+  )
+  return sumHistogram(sumFeatureHistograms(raw))
+}
+
+/**
  * Ettari e istogrammi sommati per particella.
  * L'area è la somma dei pixel (non un dissolve): particelle sovrapposte vengono contate due volte.
  */
@@ -337,16 +395,27 @@ export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promis
   const subtypeCounts: Record<string, number> = {}
   let subtypesOk = true
   let subtypesError: string | undefined
+  let plantedRefinedPixels = 0
+  let plantedLossOk = true
 
   for (const batch of batchAoiGeometries(geometries)) {
     const part = await reduceBatchOrSplit(ee, batch)
     sums = mergeSums(sums, part)
-    if (!subtypesOk) continue
-    try {
-      addHistogram(subtypeCounts, await reduceSubtypes(ee, batch))
-    } catch (error) {
-      subtypesOk = false
-      subtypesError = errorMessage(error)
+    if (subtypesOk) {
+      try {
+        addHistogram(subtypeCounts, await reduceSubtypes(ee, batch))
+      } catch (error) {
+        subtypesOk = false
+        subtypesError = errorMessage(error)
+      }
+    }
+    if (plantedLossOk) {
+      try {
+        plantedRefinedPixels += await reducePlantedRefinedLossPixels(ee, batch)
+      } catch {
+        plantedLossOk = false
+        plantedRefinedPixels = 0
+      }
     }
   }
 
@@ -357,6 +426,15 @@ export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promis
   const loss_pixel_count_on_forest_2020_post_eudr = sumHistogram(sums.histRefined)
   const loss_on_forest_2020_post_eudr_ha =
     (loss_pixel_count_on_forest_2020_post_eudr * PIXEL_AREA_M2) / 10000
+  const loss_on_planted_2020_post_eudr_ha = plantedLossOk
+    ? (plantedRefinedPixels * PIXEL_AREA_M2) / 10000
+    : null
+  const planted_share_of_refined_loss =
+    plantedLossOk && loss_on_forest_2020_post_eudr_ha > 0
+      ? Math.min(1, loss_on_planted_2020_post_eudr_ha! / loss_on_forest_2020_post_eudr_ha)
+      : plantedLossOk && loss_on_forest_2020_post_eudr_ha === 0
+        ? 0
+        : null
 
   const c1 = Number(subtypeCounts['1']) || 0
   const c10 = Number(subtypeCounts['10']) || 0
@@ -385,6 +463,9 @@ export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promis
   return {
     hansen_dataset_id: HANSEN_ASSET,
     jrc_gfc2020_dataset_id: JRC_GFC2020_ASSET,
+    jrc_gfc2020_version: JRC_GFC2020_VERSION_LABEL,
+    jrc_gft_version: JRC_GFT_VERSION_LABEL,
+    jrc_dataset_citation: JRC_GFC2020_CITATION,
     aoi_area_ha,
     forest_2020_ha_in_aoi,
     forest_2020_pct_aoi,
@@ -393,6 +474,8 @@ export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promis
     lossyear_histogram_on_forest_2020: sums.histRefined,
     loss_pixel_count_on_forest_2020_post_eudr,
     loss_on_forest_2020_post_eudr_ha,
+    loss_on_planted_2020_post_eudr_ha,
+    planted_share_of_refined_loss,
     jrc_assessment_ok: true,
     forest_types_2020,
   }

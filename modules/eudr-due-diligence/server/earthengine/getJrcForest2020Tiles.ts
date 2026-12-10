@@ -1,5 +1,5 @@
 /**
- * Tile URL per overlay "foresta al 31/12/2020" (JRC GFC2020 V3).
+ * Tile URL per overlay "foresta al 31/12/2020" (JRC GFC2020 V4).
  * Stessa immagine di aoiMapLayerSpecs.
  */
 
@@ -40,6 +40,6 @@ export async function getJrcForest2020TilesForAoi(aoiGeometry: unknown): Promise
   const mapId = await getMapIdPromise(spec.forestImage, spec.visParams)
   return {
     tilesUrlTemplate: mapId.urlFormat,
-    attribution: 'JRC GFC2020 V3 — foresta al 31/12/2020 (UE)',
+    attribution: 'JRC GFC2020 V4 — foresta al 31/12/2020 (UE)',
   }
 }

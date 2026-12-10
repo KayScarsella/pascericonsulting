@@ -233,9 +233,12 @@ export function EudrRisultatoOutcomeSections({
                   <strong>
                     {ddLastRunNormalized.logic_mode === 'raffinata'
                       ? 'raffinata (JRC ∩ Hansen)'
-                      : 'base (Hansen / sotto soglia)'}
+                      : 'base (sotto soglia 0,5 ha — nessun hard gate)'}
                   </strong>
                 </p>
+              )}
+              {ddLastRunNormalized.legal_notice && (
+                <p className="text-xs text-slate-600 mt-2">{ddLastRunNormalized.legal_notice}</p>
               )}
               {ddLastRunNormalized.triggers_non_accettabile &&
                 ddLastRunNormalized.reasons?.length > 0 && (

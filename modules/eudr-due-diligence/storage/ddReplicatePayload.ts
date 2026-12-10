@@ -52,9 +52,9 @@ export function buildDdReplicatePayload(params: {
   const sources_limits = [
     'Fonti dati (screening, non DDS):',
     '• Hansen GFC (UMD/GLAD, Landsat ~30 m) — stand-replacement loss, anno per pixel; non provato per analisi areali EUDR rigorose.',
-    '• JRC GFC2020 V3 (10 m) — foresta al 31/12/2020 dove usato per logica raffinata.',
+    '• JRC GFC2020 V4 (10 m) + GFT subtypes V2 — foresta al 31/12/2020 dove usato per logica raffinata.',
     '• Limiti: Hansen non distingue il mese; stesso anno del taglio può includere loss ante/post taglio — usare Sentinel-2 per anno o verifica manuale.',
-    '• Questo output è uno screening; la responsabilità della due diligence resta sull’operatore.',
+    '• Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art. 9–11 EUDR).',
   ].join('\n')
 
   return {
