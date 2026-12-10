@@ -1,12 +1,8 @@
 import { Suspense } from "react"
 import type { ComponentProps } from "react"
 import { getEudrPageContext } from "@/lib/eudr-page-context"
-import {
-  getCachedEudrSections,
-  getCachedEudrSessionResponses,
-  type EudrCachedResponse,
-  type EudrCachedSection,
-} from "@/lib/eudr-cache"
+import { type EudrCachedResponse, type EudrCachedSection } from "@/lib/eudr-cache"
+import { getEudrSectionListPayload } from "@/lib/eudr-section-list-payload"
 import { EUDR_TOOL_ID } from "@core/constants"
 import { redirect } from "next/navigation"
 import { ShieldAlert } from "lucide-react"
@@ -77,7 +73,10 @@ async function EvaluationSections({
   role: string
 }) {
   const { supabase } = await getEudrPageContext()
-  const sectionsPromise = getCachedEudrSections(["Analisi Rischio", "Valutazione"])
+  const payloadPromise = getEudrSectionListPayload(
+    ["Analisi Rischio", "Valutazione"],
+    sessionId
+  )
 
   const { data: sessionInfo, error: sessionError } = await supabase
     .from("assessment_sessions")
@@ -113,10 +112,12 @@ async function EvaluationSections({
     redirect(`/EUDR/risk-analysis?session_id=${sessionId}`)
   }
 
-  const [sections, userResponses] = await Promise.all([
-    sectionsPromise,
-    getCachedEudrSessionResponses(sessionId),
-  ])
+  const {
+    sections,
+    responses: userResponses,
+    resolvedOptionsByQuestionId,
+    resolvedSupplierNames,
+  } = await payloadPromise
 
   const configuredSections = sections.map((section) => configureSection(section))
 
@@ -126,6 +127,8 @@ async function EvaluationSections({
       userResponses={asResponses(userResponses)}
       toolId={EUDR_TOOL_ID}
       sessionId={sessionId}
+      resolvedOptionsByQuestionId={resolvedOptionsByQuestionId}
+      resolvedSupplierNames={resolvedSupplierNames}
       onCompleteAction={processEudrValutazione}
     />
   )

@@ -18,9 +18,17 @@ interface SupplierManagerProps {
   onChange: (val: string) => void
   toolId: string
   readOnly?: boolean
+  /** Server-resolved name so the trigger never flashes a Supabase UUID. */
+  initialSupplierName?: string | null
 }
 
-export function SupplierManager({ value, onChange, toolId, readOnly }: SupplierManagerProps) {
+export function SupplierManager({
+  value,
+  onChange,
+  toolId,
+  readOnly,
+  initialSupplierName,
+}: SupplierManagerProps) {
   const [open, setOpen] = useState(false)
   
   // 🛠️ Usiamo Tables<'suppliers'> invece del vecchio SupplierRow
@@ -70,6 +78,12 @@ export function SupplierManager({ value, onChange, toolId, readOnly }: SupplierM
   }
 
   const selectedSupplier = suppliers.find(s => s.id === value)
+  const displayName =
+    selectedSupplier?.name ||
+    (value && initialSupplierName ? initialSupplierName : null)
+  const triggerLabel = value
+    ? displayName || "Caricamento fornitore..."
+    : "Seleziona o cerca un fornitore..."
 
   return (
     <div className="w-full flex flex-col gap-4">
@@ -81,10 +95,10 @@ export function SupplierManager({ value, onChange, toolId, readOnly }: SupplierM
             role="combobox" 
             aria-expanded={open} 
             className={cn("w-full justify-between bg-white hover:bg-slate-50", readOnly && "opacity-80")}
-            disabled={readOnly || loading}
+            disabled={readOnly || (loading && !displayName)}
           >
             <span className="truncate flex-1 text-left mr-2 font-normal text-slate-700">
-              {loading ? "Caricamento fornitori..." : (selectedSupplier ? selectedSupplier.name : "Seleziona o cerca un fornitore...")}
+              {triggerLabel}
             </span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>

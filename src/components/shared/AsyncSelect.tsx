@@ -43,6 +43,15 @@ export type AsyncSelectProps = {
   clearLabel?: string
   className?: string
   popoverClassName?: string
+  /** Server-resolved options for the current value — avoids flashing Supabase UUIDs. */
+  initialOptions?: AsyncSelectOption[]
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function looksLikeUuid(value: string) {
+  return UUID_RE.test(value.trim())
 }
 
 export function AsyncSelect({
@@ -55,9 +64,10 @@ export function AsyncSelect({
   clearLabel,
   className,
   popoverClassName,
+  initialOptions,
 }: AsyncSelectProps) {
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<AsyncSelectOption[]>([])
+  const [options, setOptions] = useState<AsyncSelectOption[]>(() => initialOptions ?? [])
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [query, setQuery] = useState('')
@@ -119,7 +129,11 @@ export function AsyncSelect({
           pageSize: 60,
           toolId,
         })
-        setOptions((prev) => (isReset ? res.items : dedupeAppend(prev, res.items)))
+        setOptions((prev) =>
+          isReset
+            ? dedupeAppend(initialOptions ?? [], res.items)
+            : dedupeAppend(prev, res.items)
+        )
         setCursor(res.nextCursor)
         setHasMore(res.nextCursor != null)
       } catch (error) {
@@ -137,14 +151,20 @@ export function AsyncSelect({
       query,
       dedupeAppend,
       toolId,
+      initialOptions,
     ]
   )
+
+  useEffect(() => {
+    if (!initialOptions?.length) return
+    setOptions((prev) => dedupeAppend(initialOptions, prev))
+  }, [initialOptions, dedupeAppend])
 
   useEffect(() => {
     const hasSavedValue = safeValueString !== ''
     if (!open && !hasSavedValue) return
     if (!config.source_table) return
-    setOptions([])
+    setOptions(initialOptions?.length ? initialOptions : [])
     setCursor(0)
     setHasMore(true)
     hydratedRef.current = false
@@ -157,6 +177,7 @@ export function AsyncSelect({
     config.source_value_col,
     config.source_extra_cols,
     loadPage,
+    initialOptions,
   ])
 
   useEffect(() => {
@@ -226,11 +247,24 @@ export function AsyncSelect({
     }
   }, [query, open, loadPage])
 
-  const selectedLabels = selectedValues.map((v) => options.find((o) => o.value === v)?.label || v)
+  const selectedLabels = selectedValues.map((v) => {
+    const label = options.find((o) => o.value === v)?.label
+    if (label && label.trim() && !looksLikeUuid(label)) return label
+    return null
+  })
+  const hasPendingLabel =
+    selectedValues.length > 0 && selectedLabels.some((label) => label == null)
+  const resolvedLabels = selectedLabels.filter((label): label is string => Boolean(label))
   const displayLabel =
-    selectedLabels.length > 0
-      ? selectedLabels.join(', ')
+    resolvedLabels.length > 0
+      ? resolvedLabels.join(', ')
       : clearLabel || config.placeholder || 'Cerca...'
+  const triggerText =
+    selectedValues.length === 0
+      ? displayLabel
+      : hasPendingLabel || (loading && resolvedLabels.length === 0)
+        ? 'Caricamento nome...'
+        : displayLabel
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal>
@@ -247,7 +281,7 @@ export function AsyncSelect({
           disabled={readOnly}
         >
           <span className="truncate flex-1 text-left mr-2 font-normal text-slate-700">
-            {loading && selectedValues.length > 0 ? 'Caricamento nome...' : displayLabel}
+            {triggerText}
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>

@@ -11,6 +11,7 @@ import {
 import { buildCpiAnswerFromCountry } from "@core/year-values"
 import { hasMeaningfulAnswerJson } from "@core/question-type-utils"
 import { upsertUserResponses } from "@/actions/workflows/shared"
+import { touchEudrResponses } from "@/lib/eudr-cache"
 
 type UserResponseRow = Pick<
   Database["public"]["Tables"]["user_responses"]["Row"],
@@ -186,6 +187,7 @@ export async function materializeEudrFinalPrefillForSession(
   }).map((row) => ({ ...row, updated_at: now }))
 
   await upsertUserResponses(supabase, rowsToUpsert)
+  touchEudrResponses(finalSessionId)
 
   const nextMetadata: SessionMetadata = {
     ...(metadata || {}),

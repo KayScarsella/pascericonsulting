@@ -78,6 +78,12 @@ type SectionWithQuestions = Tables<'sections'> & {
     default_mode?: 'edit' | 'view'
 }
 
+type ResolvedOption = {
+    label: string
+    value: string
+    extra?: Record<string, unknown>
+}
+
 // 🛠️ Interfaccia rigorosa per il componente, con le Risposte native del DB
 interface SectionListProps {
     sections: SectionWithQuestions[] | null
@@ -87,6 +93,10 @@ interface SectionListProps {
     defaultOpen?: boolean
     defaultMode?: 'edit' | 'view'
     saveRequiresFullCompletion?: boolean
+    /** Prefetched async_select labels by question id (server payload). */
+    resolvedOptionsByQuestionId?: Record<string, ResolvedOption[]>
+    /** Prefetched supplier names by supplier id. */
+    resolvedSupplierNames?: Record<string, string>
     // 🛠️ Tipo esatto per gestire il passaggio dell'eccezione al server
     onCompleteAction?: (
         sessionId: string, 
@@ -102,6 +112,8 @@ export function SectionList({
     defaultOpen = true,
     defaultMode = 'edit',
     saveRequiresFullCompletion = false,
+    resolvedOptionsByQuestionId,
+    resolvedSupplierNames,
     onCompleteAction
 }: SectionListProps) {
 
@@ -549,6 +561,12 @@ export function SectionList({
                                                     staticDisplayText={
                                                         isNaInSectionG
                                                             ? "Non applicabile (FLEGT/CITES: geolocalizzazione sufficiente)"
+                                                            : null
+                                                    }
+                                                    initialOptions={resolvedOptionsByQuestionId?.[question.id]}
+                                                    initialSupplierName={
+                                                        typeof effectiveValue === "string"
+                                                            ? resolvedSupplierNames?.[effectiveValue] ?? null
                                                             : null
                                                     }
                                                 />
