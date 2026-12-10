@@ -42,11 +42,6 @@ type SearchCacheKey = {
   stato: string
 }
 
-type ParentEmbed =
-  | { evaluation_code: number }
-  | { evaluation_code: number }[]
-  | null
-
 type AnalisiListRow = {
   id: string
   created_at: string | null
@@ -56,7 +51,7 @@ type AnalisiListRow = {
   metadata: EudrAssessmentSessionRow["metadata"]
   evaluation_code: number | null
   profiles: { full_name?: string | null } | null
-  parent?: ParentEmbed
+  parentEvaluationCode: number | null
 }
 
 type SearchPayload = {
@@ -69,10 +64,8 @@ type SearchPayload = {
 
 const PAGE_SIZE = 25
 
-const ANALISI_EMBED_SELECT =
-  "id, created_at, status, parent_session_id, final_outcome, metadata, evaluation_code, user_id, profiles ( full_name ), parent:assessment_sessions!assessment_sessions_parent_fk(evaluation_code)" as const
-
-const ANALISI_PLAIN_SELECT =
+/** Plain select only: PostgREST recursive self-embeds need a computed relationship. */
+const ANALISI_SELECT =
   "id, created_at, status, parent_session_id, final_outcome, metadata, evaluation_code, user_id, profiles ( full_name )" as const
 
 export async function EudrSearchData({
@@ -198,84 +191,58 @@ async function loadAnalisiPage(supabase: SupabaseClient<Database>, key: SearchCa
     ownerUserIds
   )
   const listQuery = applyAnalisiFilters(
-    supabase.from("assessment_sessions").select(ANALISI_EMBED_SELECT),
+    supabase.from("assessment_sessions").select(ANALISI_SELECT),
     key,
     ownerUserIds
   )
-  const [countResult, embeddedResult] = await Promise.all([
+  const [countResult, listResult] = await Promise.all([
     countQuery,
     listQuery.order(key.sort, { ascending: key.dir === "asc" }).range(start, end),
   ])
 
-  let rows: AnalisiListRow[]
   let queryCount = 2
-  let count = countResult.count
+  const count = countResult.count
   if (countResult.error) {
     console.error("Errore durante il conteggio delle analisi EUDR:", countResult.error)
   }
-  if (!embeddedResult.error) {
-    rows = (embeddedResult.data ?? []).map((row) => ({
-      id: row.id,
-      created_at: row.created_at,
-      status: row.status,
-      parent_session_id: row.parent_session_id,
-      final_outcome: row.final_outcome,
-      metadata: (row.metadata as EudrAssessmentSessionRow["metadata"]) || null,
-      evaluation_code: row.evaluation_code,
-      profiles: profileRecord(row.profiles),
-      parent: row.parent,
-    }))
-  } else {
-    console.error(
-      "EUDR search parent embed failed, using the follow-up query:",
-      embeddedResult.error.message
-    )
-    queryCount += 1
-    const plainQuery = applyAnalisiFilters(
-      supabase.from("assessment_sessions").select(ANALISI_PLAIN_SELECT),
-      key,
-      ownerUserIds
-    )
-    const plainResult = await plainQuery
-      .order(key.sort, { ascending: key.dir === "asc" })
-      .range(start, end)
-    if (plainResult.error) {
-      console.error("Errore durante il fetch delle analisi EUDR:", plainResult.error)
-    }
-    const plainRows = plainResult.data ?? []
-    const parentCodeById = new Map<string, number>()
-    const parentIds = Array.from(
-      new Set(
-        plainRows.map((row) => row.parent_session_id).filter((id): id is string => Boolean(id))
-      )
-    )
-    if (parentIds.length > 0) {
-      queryCount += 1
-      const { data: parents, error: parentsError } = await supabase
-        .from("assessment_sessions")
-        .select("id, evaluation_code")
-        .in("id", parentIds)
-      if (parentsError) {
-        console.error("Errore durante il fetch delle verifiche base EUDR:", parentsError)
-      } else {
-        for (const parent of parents ?? []) parentCodeById.set(parent.id, parent.evaluation_code)
-      }
-    }
-    rows = plainRows.map((row) => ({
-      id: row.id,
-      created_at: row.created_at,
-      status: row.status,
-      parent_session_id: row.parent_session_id,
-      final_outcome: row.final_outcome,
-      metadata: (row.metadata as EudrAssessmentSessionRow["metadata"]) || null,
-      evaluation_code: row.evaluation_code,
-      profiles: profileRecord(row.profiles),
-      parent:
-        row.parent_session_id && parentCodeById.has(row.parent_session_id)
-          ? { evaluation_code: parentCodeById.get(row.parent_session_id) ?? 0 }
-          : null,
-    }))
+  if (listResult.error) {
+    console.error("Errore durante il fetch delle analisi EUDR:", listResult.error)
   }
+
+  const plainRows = listResult.data ?? []
+  const parentCodeById = new Map<string, number>()
+  const parentIds = Array.from(
+    new Set(
+      plainRows.map((row) => row.parent_session_id).filter((id): id is string => Boolean(id))
+    )
+  )
+  if (parentIds.length > 0) {
+    queryCount += 1
+    const { data: parents, error: parentsError } = await supabase
+      .from("assessment_sessions")
+      .select("id, evaluation_code")
+      .in("id", parentIds)
+    if (parentsError) {
+      console.error("Errore durante il fetch delle verifiche base EUDR:", parentsError)
+    } else {
+      for (const parent of parents ?? []) parentCodeById.set(parent.id, parent.evaluation_code)
+    }
+  }
+
+  const rows: AnalisiListRow[] = plainRows.map((row) => ({
+    id: row.id,
+    created_at: row.created_at,
+    status: row.status,
+    parent_session_id: row.parent_session_id,
+    final_outcome: row.final_outcome,
+    metadata: (row.metadata as EudrAssessmentSessionRow["metadata"]) || null,
+    evaluation_code: row.evaluation_code,
+    profiles: profileRecord(row.profiles),
+    parentEvaluationCode:
+      row.parent_session_id && parentCodeById.has(row.parent_session_id)
+        ? (parentCodeById.get(row.parent_session_id) ?? null)
+        : null,
+  }))
 
   return {
     queryCount,
@@ -286,9 +253,8 @@ async function loadAnalisiPage(supabase: SupabaseClient<Database>, key: SearchCa
 
 function toAnalisiRow(row: AnalisiListRow): EudrAssessmentSessionRow {
   const baseId = row.parent_session_id || row.id
-  const embeddedCode = parentEvaluationCode(row.parent)
   const baseCode = row.parent_session_id
-    ? (embeddedCode ?? row.evaluation_code ?? 0)
+    ? (row.parentEvaluationCode ?? row.evaluation_code ?? 0)
     : (row.evaluation_code ?? 0)
 
   return {
@@ -311,12 +277,6 @@ function profileRecord(
   if (!profiles) return null
   if (Array.isArray(profiles)) return profiles[0] ?? null
   return profiles
-}
-
-function parentEvaluationCode(parent: ParentEmbed | undefined): number | null {
-  if (!parent) return null
-  if (Array.isArray(parent)) return parent[0]?.evaluation_code ?? null
-  return parent.evaluation_code ?? null
 }
 
 function resumeUrlFromStoredStep(sessionId: string, metadata: unknown): string | null {
