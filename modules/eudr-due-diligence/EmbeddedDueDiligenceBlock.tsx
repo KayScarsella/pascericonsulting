@@ -21,6 +21,11 @@ import { normalizeAoiInput } from '@/features/eudr-due-diligence/server/eartheng
 import { createClient } from '@infra/supabase/client'
 import { LossYearChart } from '@/features/eudr-due-diligence/map/LossYearChart'
 import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from '@/features/eudr-due-diligence/constants/hansen-version'
+import { tendenzaDeforestazioneUiMessage } from '@/features/eudr-due-diligence/aoiRiskGate'
+import {
+  POLYGON_OVERLAP_ERROR,
+  assertNoOverlappingPolygons,
+} from '@/features/eudr-due-diligence/polygonOverlap'
 import type { RunMetadata } from '@/features/eudr-due-diligence/types/due-diligence-run'
 import { MapPin, Loader2 } from 'lucide-react'
 import {
@@ -326,6 +331,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
 
       const merged = mergeGeoJsonFiles(parsed)
       const light = simplifyUploadedFeatureCollection(merged)
+      assertNoOverlappingPolygons(light.features.map((f) => f.geometry))
 
       const uploadName =
         files.length === 1 ? files[0].name : `aoi-merged-${files.length}-files.geojson`
@@ -365,13 +371,18 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         return
       }
       const light = simplifiedFeatureCollection(normalized.geometries)
+      assertNoOverlappingPolygons(light.features.map((f) => f.geometry))
       setPendingUploadFile(null)
       setPendingAoiStoragePath(null)
       setPendingAoi(light)
       setPendingAoiHasPoint(hasPointLikeGeometry(light))
       setConfirmOpen(true)
-    } catch {
-      setError('JSON non valido. Usa il file oppure incolla GeoJSON valido.')
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message === POLYGON_OVERLAP_ERROR
+          ? err.message
+          : 'JSON non valido. Usa il file oppure incolla GeoJSON valido.'
+      setError(message)
     }
   }
 
@@ -649,7 +660,9 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                       {hasLossFromCutYear(metadata)
                         ? "Le coordinate inserite evidenziano la presenza di deforestazione per l'anno di taglio (vedi grafico in rosso)."
                         : hasTendenzaDeforestazione(metadata)
-                          ? `Tendenza deforestazione: loss rilevata nell’ultimo anno Hansen disponibile (${HANSEN_LAST_LOSS_CALENDAR_YEAR}) con data di taglio successiva.`
+                          ? tendenzaDeforestazioneUiMessage(
+                              parseInt(metadata.cutting_date_iso!.slice(0, 4), 10)
+                            )
                           : "Le coordinate inserite non evidenziano la presenza di deforestazione per l'anno di taglio."}
                     </p>
                   )}

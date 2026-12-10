@@ -82,7 +82,7 @@ export function buildDdReportPayload(
 
   if (cuttingYear != null) {
     ui_blocks.push({
-      heading: tendenza ? 'Tendenza deforestazione' : 'Messaggio sintetico',
+      heading: tendenza ? 'Tendenza alla deforestazione' : 'Messaggio sintetico',
       body: hasLossFromCutYearOnward
         ? "Le coordinate inserite evidenziano la presenza di deforestazione per l'anno di taglio (vedi grafico in rosso)."
         : tendenza

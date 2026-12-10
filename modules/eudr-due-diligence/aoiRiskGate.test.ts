@@ -5,6 +5,7 @@ import {
   applyTendenzaRuleToSnapshot,
   buildDdLastRunSnapshot,
   snapshotNeedsTendenzaUpgrade,
+  tendenzaDeforestazioneUiMessage,
   type DdLastRunSnapshot,
 } from '@/features/eudr-due-diligence/aoiRiskGate'
 import type { RunMetadata } from '@/features/eudr-due-diligence/types/due-diligence-run'
@@ -52,6 +53,13 @@ function runMeta(histogram: Record<string, number>, cuttingDateIso: string): Run
     },
   }
 }
+
+test('copy UI tendenza include Hansen last year e anno taglio dinamico', () => {
+  const msg = tendenzaDeforestazioneUiMessage(2026, 2024)
+  assert.match(msg, /^Tendenza alla deforestazione:/)
+  assert.match(msg, /Hansen 2024/)
+  assert.match(msg, /analizzato\.\(2026\)$/)
+})
 
 test('taglio 2026 e loss nel 2024 sotto 0,5 ha accende il gate tendenza', () => {
   const upgraded = applyTendenzaRuleToSnapshot(oldSnapshot(), { '24': 17.247 })
@@ -118,7 +126,7 @@ test('il report PDF sostituisce il messaggio di assenza deforestazione', () => {
     snapshot
   )
   assert.equal(aligned.gate_triggers_non_accettabile, true)
-  assert.equal(aligned.ui_blocks?.[0]?.heading, 'Tendenza deforestazione')
+  assert.equal(aligned.ui_blocks?.[0]?.heading, 'Tendenza alla deforestazione')
   assert.match(aligned.ui_blocks?.[0]?.body ?? '', /2026/)
   assert.equal(aligned.gate_reasons?.[0], snapshot.reasons[0])
 })
