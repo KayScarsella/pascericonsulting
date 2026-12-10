@@ -208,7 +208,7 @@ export function DataManagementTable<T>({
 
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-xl font-semibold text-slate-800">{title}</h2>
+          <h2 className="text-base font-semibold text-slate-800">{title}</h2>
           <span className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
             {resultCountLabel ?? `${sortedData.length} risultati`}
             {searchMode === 'client' &&
@@ -286,7 +286,7 @@ export function DataManagementTable<T>({
                 <tr>
                   <td
                     colSpan={colCount}
-                    className="py-12 text-center text-slate-500"
+                    className="py-8 text-center text-sm text-slate-500"
                   >
                     {emptyMessage}
                   </td>
