@@ -35,6 +35,7 @@ import {
   POLYGON_OVERLAP_ERROR,
   assertNoOverlappingPolygons,
 } from '@/features/eudr-due-diligence/polygonOverlap'
+import { dissolveOverlappingAoiPolygons } from '@/features/eudr-due-diligence/dissolveAoiPolygons'
 import { removePreviousDueDiligenceRuns } from '@/features/eudr-due-diligence/storage/cleanupSessionRuns'
 import { composeAoiPosterEeImage } from '@/features/eudr-due-diligence/server/earthengine/aoiMapLayerSpecs'
 import { buffer as turfBuffer } from '@turf/buffer'
@@ -116,6 +117,7 @@ function bufferedAnalysisGeometries(
   pointBufferAreaHa: number | null
 ): AoiGeometry[] {
   if (!hasPointGeometries(geometries)) {
+    // Poligoni: overlap già bloccato da assertNoOverlappingPolygons — niente dissolve qui.
     return simplifyAoiGeometries(geometries as AoiGeometry[])
   }
 
@@ -133,7 +135,8 @@ function bufferedAnalysisGeometries(
     }
     return g as AoiGeometry
   })
-  return simplifyAoiGeometries(polygonal)
+  // Buffer di punti vicini possono sovrapporsi: dissolve prima di EE così reduceRegions non doppio-conta.
+  return dissolveOverlappingAoiPolygons(simplifyAoiGeometries(polygonal))
 }
 
 async function removeStagingAoi(

@@ -54,7 +54,11 @@ const DUAL_CLASS_VIS: Record<string, unknown> = {
   format: 'png',
 }
 
-/** Same classification + palette as getHansenLossTilesForAoi (getMapId). */
+/**
+ * Same classification + palette as getHansenLossTilesForAoi (getMapId).
+ * Clip all’AOI (non al viewport mappa): blu = post-EUDR pre-taglio; rosso = ≥ anno taglio
+ * (o ultimo anno Hansen in modalità tendenza).
+ */
 export function getHansenLossLayerSpec(
   aoiGeometry: unknown,
   cuttingDateIso?: string | null
@@ -107,7 +111,7 @@ export function getHansenLossLayerSpec(
     visParams: {
       min: HANSEN_EUDR_MIN_BAND,
       max: HANSEN_LOSSYEAR_MAX_BAND,
-      palette: ['#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554'],
+      palette: ['#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554', '#0f172a'],
       format: 'png',
     },
     dualClassMode: false,
@@ -135,16 +139,16 @@ export function getJrcForest2020LayerSpec(aoiGeometry: unknown): JrcForestLayerS
     forestImage: forestOnly,
     visParams: {
       bands: ['Map'],
-      palette: ['15803d'],
+      palette: ['166534'],
       format: 'png',
     },
   }
 }
 
-/** Default opacities aligned with DueDiligenceMap.tsx (forest 0.45, loss 0.78). */
+/** Default opacities aligned with DueDiligenceMap.tsx (forest 0.55, loss 0.86). */
 export const POSTER_LAYER_OPACITY = {
-  forest: 0.45,
-  loss: 0.78,
+  forest: 0.55,
+  loss: 0.86,
 } as const
 
 /**

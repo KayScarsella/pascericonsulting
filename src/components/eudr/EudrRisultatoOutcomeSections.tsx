@@ -5,6 +5,8 @@ import { RiskBarChart } from "@/components/RiskBarChart"
 import { getEudrDdsDisplayLabel } from "@/lib/eudr-dds-determination"
 import { RISK_THRESHOLD, type RiskCalculationResult } from "@/lib/eudr-risk-calculator"
 import type { DdLastRunSnapshot } from "@/features/eudr-due-diligence/aoiRiskGate"
+import { resolveGeospatialOutcomeFromSnapshot } from "@/features/eudr-due-diligence/geospatialOutcome"
+import { GeospatialOutcomeBanner } from "@/features/eudr-due-diligence/GeospatialOutcomeBanner"
 import type { EudrDdsType } from "@core/types/session"
 
 export type EudrRisultatoOutcomeView = {
@@ -155,114 +157,56 @@ export function EudrRisultatoOutcomeSections({
       {pdf}
 
       {ddLastRunNormalized && (
-        <div
-          className={`rounded-2xl border p-5 mb-10 ${
-            aoiCriterionMitigated
-              ? "border-amber-200 bg-amber-50/80"
-              : ddLastRunNormalized.triggers_non_accettabile
-                ? "border-red-200 bg-red-50/80"
-                : "border-[#4a7c2e]/25 bg-[#4a7c2e]/5"
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            {aoiCriterionMitigated ? (
-              <CheckCircle className="w-6 h-6 text-amber-600 flex-shrink-0 mt-0.5" />
-            ) : ddLastRunNormalized.triggers_non_accettabile ? (
-              <AlertTriangle className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
-            ) : (
-              <CheckCircle className="w-6 h-6 text-[#4a7c2e] flex-shrink-0 mt-0.5" />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm md:text-base font-black tracking-wide uppercase text-slate-900">
-                {aoiCriterionMitigated
-                  ? ddLastRunNormalized.tendenza_deforestazione
-                    ? "Screening dell’area di interesse: tendenza deforestazione (loss nell’ultimo anno Hansen con taglio successivo) – criterio mitigato"
-                    : "Screening dell’area di interesse soggetta a perdita forestale dopo la data di taglio dichiarata – criterio mitigato"
-                  : ddLastRunNormalized.triggers_non_accettabile
-                    ? ddLastRunNormalized.tendenza_deforestazione
-                      ? "Screening dell’area di interesse: tendenza deforestazione (loss nell’ultimo anno Hansen con taglio successivo) – risultato: rischio non trascurabile"
-                      : "Screening dell’area di interesse soggetta a perdita forestale dopo la data di taglio dichiarata – risultato: rischio non trascurabile"
-                    : "Screening dell’area di interesse non soggetta a perdita forestale dopo la data di taglio dichiarata – risultato: rischio trascurabile"}
-              </p>
-              <h3 className="font-bold text-[#3d2b1a]">
-                {aoiCriterionMitigated
-                  ? ddLastRunNormalized.tendenza_deforestazione
-                    ? "Tendenza deforestazione — criterio mitigato"
-                    : "Screening AOI (EUDR) — criterio mitigato"
-                  : ddLastRunNormalized.tendenza_deforestazione
-                    ? "Tendenza deforestazione — esito negativo"
-                    : `Screening AOI (EUDR) — ${
-                        ddLastRunNormalized.triggers_non_accettabile
-                          ? "esito negativo"
-                          : "nessun gate attivato"
-                      }`}
-              </h3>
-              <p className="text-sm text-slate-600 mt-1">
-                {aoiCriterionMitigated
-                  ? "Il criterio di rischio è stato mitigato (indice 0.30). L’evidenza geospaziale del run resta documentata."
-                  : ddLastRunNormalized.triggers_non_accettabile
-                    ? ddLastRunNormalized.tendenza_deforestazione
-                      ? "Evidenza di tendenza deforestazione: loss nell’ultimo anno Hansen disponibile con data di taglio successiva (il gate classico post-taglio non conterebbe questa loss)."
-                      : 'Verifica: Ogni perdita FORESTALE rilevata dopo il 31/12/2020 all’interno della maschera forestale 2020 costituisce una "evidenza" di possibile non conformità.'
-                    : "Nell’AOI non risulta evidenza significativa di loss su foresta al 2020 dopo il cutoff (JRC GFC2020 ∩ Hansen), né loss Hansen post-taglio oltre soglia. Il gate AOI non ha alzato il rischio oltre il questionario."}
-              </p>
-              {ddLastRunNormalized.cutting_date_iso &&
-                /^\d{4}/.test(ddLastRunNormalized.cutting_date_iso) && (
-                <p className="text-xs text-slate-500 mt-2 rounded-md bg-slate-100/80 border border-slate-200 px-3 py-2">
-                  <strong>Legenda mappa Hansen (run AOI):</strong> rosso = loss dall&apos;anno di taglio in poi
-                  (≥ {ddLastRunNormalized.cutting_date_iso.slice(0, 4)}), incluso l&apos;anno inserito — così eventuale
-                  loss nell&apos;anno del taglio è visibile e coerente con l&apos;esito. Blu = solo anni 2021…
-                  precedenti all&apos;anno di taglio.
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 mb-10 shadow-sm">
+          <GeospatialOutcomeBanner
+            outcome={resolveGeospatialOutcomeFromSnapshot(ddLastRunNormalized)}
+            footnote={
+              aoiCriterionMitigated
+                ? "Criterio mitigato sul questionario (indice 0,30): l’evidenza geospaziale del run resta documentata."
+                : undefined
+            }
+          >
+            {ddLastRunNormalized.cutting_date_iso &&
+              /^\d{4}/.test(ddLastRunNormalized.cutting_date_iso) && (
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Legenda mappa Hansen: rosso = loss dall&apos;anno di taglio in poi (≥{" "}
+                  {ddLastRunNormalized.cutting_date_iso.slice(0, 4)}); blu = 2021…anni precedenti al
+                  taglio.
                 </p>
               )}
-              <p className="text-xs text-slate-500 mt-2 font-mono">
-                Run: {ddLastRunNormalized.run_id.slice(0, 8)}… · pixel loss (Hansen tot):{" "}
-                {ddLastRunNormalized.loss_pixel_count ?? "—"} · {ddLastRunNormalized.dataset_id}
-                {ddLastRunNormalized.gate_uses_jrc_gfc2020 &&
-                  ddLastRunNormalized.loss_on_forest_2020_post_eudr_ha != null && (
-                    <>
-                      {" "}
-                      · loss su foresta 2020 post-EUDR ≈{" "}
-                      {ddLastRunNormalized.loss_on_forest_2020_post_eudr_ha.toFixed(2)} ha
-                    </>
-                )}
-              </p>
-              {ddLastRunNormalized.logic_mode && (
-                <p className="text-xs text-slate-600 mt-2">
-                  Modalità screening:{' '}
-                  <strong>
-                    {ddLastRunNormalized.logic_mode === 'raffinata'
-                      ? 'raffinata (JRC ∩ Hansen)'
-                      : 'base (sotto soglia 0,5 ha — nessun hard gate)'}
-                  </strong>
-                </p>
-              )}
-              {ddLastRunNormalized.legal_notice && (
-                <p className="text-xs text-slate-600 mt-2">{ddLastRunNormalized.legal_notice}</p>
-              )}
-              {ddLastRunNormalized.triggers_non_accettabile &&
-                ddLastRunNormalized.reasons?.length > 0 && (
-                <ul
-                  className={`mt-3 text-sm list-disc list-inside space-y-1 ${
-                    aoiCriterionMitigated ? "text-amber-950" : "text-red-800"
-                  }`}
-                >
-                  {ddLastRunNormalized.reasons.map((r, i) => (
-                    <li key={i}>{r}</li>
-                  ))}
-                </ul>
-              )}
-              {!ddLastRunNormalized.triggers_non_accettabile &&
-                ddLastRunNormalized.advisory_notes &&
-                ddLastRunNormalized.advisory_notes.length > 0 && (
-                  <ul className="mt-3 text-sm text-amber-900 list-disc list-inside space-y-1 bg-amber-50/80 rounded-md p-3 border border-amber-100">
-                    {ddLastRunNormalized.advisory_notes.map((r, i) => (
+            <p className="text-[11px] text-slate-400 font-mono">
+              Run: {ddLastRunNormalized.run_id.slice(0, 8)}… · {ddLastRunNormalized.dataset_id}
+            </p>
+            {ddLastRunNormalized.triggers_non_accettabile &&
+              ddLastRunNormalized.reasons?.length > 0 && (
+                <details className="rounded-md border border-slate-200 bg-slate-50/80 p-2.5 text-[11px] text-slate-600">
+                  <summary className="cursor-pointer font-medium text-slate-500">
+                    Dettaglio evidenze gate
+                  </summary>
+                  <ul className="mt-2 list-disc list-inside space-y-1">
+                    {ddLastRunNormalized.reasons.map((r, i) => (
                       <li key={i}>{r}</li>
                     ))}
                   </ul>
-                )}
-            </div>
-          </div>
+                </details>
+              )}
+            {!ddLastRunNormalized.triggers_non_accettabile &&
+              ddLastRunNormalized.advisory_notes &&
+              ddLastRunNormalized.advisory_notes.length > 0 && (
+                <details className="rounded-md border border-slate-200 bg-slate-50/80 p-2.5 text-[11px] text-slate-600">
+                  <summary className="cursor-pointer font-medium text-slate-500">
+                    Note advisory
+                  </summary>
+                  <ul className="mt-2 list-disc list-inside space-y-1">
+                    {ddLastRunNormalized.advisory_notes
+                      .filter((n) => n !== ddLastRunNormalized.legal_notice)
+                      .map((r, i) => (
+                        <li key={i}>{r}</li>
+                      ))}
+                  </ul>
+                </details>
+              )}
+          </GeospatialOutcomeBanner>
         </div>
       )}
 
