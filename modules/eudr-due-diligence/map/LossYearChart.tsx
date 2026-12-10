@@ -55,7 +55,7 @@ export function LossYearChart({ histogram, cuttingDateIso }: Props) {
   }
 
   const maxCount = Math.max(...entries.map((e) => e.count), 1)
-  const blues = ['#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af'] as const
+  const blues = ['#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554'] as const
 
   if (cuttingYear == null || classification.mode === 'year-gradient') {
     return (

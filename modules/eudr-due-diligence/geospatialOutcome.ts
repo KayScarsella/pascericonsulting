@@ -153,4 +153,61 @@ export function outcomeHeading(code: GeospatialOutcomeCode): string {
   return 'Accettabile'
 }
 
+/**
+ * Esito primario da snapshot gate (pagina Risultato) — stessa priorità, senza RunMetadata pieno.
+ * Non altera la logica del gate: solo copy UI.
+ */
+export function resolveGeospatialOutcomeFromSnapshot(
+  snapshot: DdLastRunSnapshot
+): ResolvedGeospatialOutcome {
+  const cuttingIso = snapshot.cutting_date_iso
+  const cuttingYear =
+    cuttingIso && /^\d{4}/.test(cuttingIso) ? parseInt(cuttingIso.slice(0, 4), 10) : null
+  const lossHa = snapshot.loss_on_forest_2020_post_eudr_ha
+  const secondaryParts: string[] = []
+  if (lossHa != null && Number.isFinite(lossHa)) {
+    secondaryParts.push(`Perdita Hansen su foresta 2020 ≈ ${lossHa.toFixed(2)} ha.`)
+  }
+  if (snapshot.loss_pixel_count != null) {
+    secondaryParts.push(`Pixel Hansen (tutti gli anni) ≈ ${snapshot.loss_pixel_count}.`)
+  }
+  if (snapshot.logic_mode) {
+    secondaryParts.push(
+      snapshot.logic_mode === 'raffinata'
+        ? 'Modalità screening: raffinata (JRC ∩ Hansen).'
+        : 'Modalità screening: base (sotto soglia 0,5 ha — nessun hard gate).'
+    )
+  }
+  const secondary = secondaryParts.length > 0 ? secondaryParts.join(' ') : undefined
+  const withMeta = (copy: GeospatialOutcomeCopy): ResolvedGeospatialOutcome => ({
+    ...copy,
+    ...(secondary ? { secondary } : {}),
+    legalNotice: snapshot.legal_notice || EUDR_AOI_LEGAL_NOTICE,
+  })
+
+  if (snapshot.triggers_non_accettabile && snapshot.tendenza_deforestazione && cuttingYear != null) {
+    return withMeta(tendenzaOutcomeCopy(cuttingYear))
+  }
+  if (snapshot.triggers_non_accettabile) {
+    return withMeta(GEOSPATIAL_OUTCOME_MESSAGES.HARD_NON_ACCETTABILE)
+  }
+  if (snapshot.planted_soft_flag === true) {
+    const pct =
+      snapshot.planted_share_of_refined_loss != null
+        ? snapshot.planted_share_of_refined_loss * 100
+        : null
+    return withMeta({
+      ...GEOSPATIAL_OUTCOME_MESSAGES.PLANTED_SOFT_FLAG,
+      primary: plantedSoftFlagPrimary(pct),
+    })
+  }
+  if (snapshot.logic_mode === 'base' || (lossHa != null && lossHa > 0 && lossHa < DEFAULT_MIN_LOSS_ON_FOREST_HA)) {
+    return withMeta(GEOSPATIAL_OUTCOME_MESSAGES.BASE_UNDER_THRESHOLD)
+  }
+  if (!snapshot.gate_uses_jrc_gfc2020 && snapshot.logic_mode == null) {
+    return withMeta(GEOSPATIAL_OUTCOME_MESSAGES.JRC_INCOMPLETE)
+  }
+  return withMeta(GEOSPATIAL_OUTCOME_MESSAGES.ACCETTABILE_NO_RELEVANT_LOSS)
+}
+
 export { EUDR_AOI_LEGAL_NOTICE }

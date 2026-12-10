@@ -22,7 +22,7 @@ import { createClient } from '@infra/supabase/client'
 import { LossYearChart } from '@/features/eudr-due-diligence/map/LossYearChart'
 import { buildDdLastRunSnapshot } from '@/features/eudr-due-diligence/aoiRiskGate'
 import { resolveGeospatialOutcome } from '@/features/eudr-due-diligence/geospatialOutcome'
-import { EUDR_AOI_LEGAL_NOTICE } from '@/features/eudr-due-diligence/constants/geospatial-outcomes'
+import { GeospatialOutcomeBanner } from '@/features/eudr-due-diligence/GeospatialOutcomeBanner'
 import {
   POLYGON_OVERLAP_ERROR,
   assertNoOverlappingPolygons,
@@ -147,19 +147,6 @@ function readFileAsText(file: File): Promise<string> {
     reader.onerror = () => reject(new Error(`Impossibile leggere ${file.name}`))
     reader.readAsText(file)
   })
-}
-
-function outcomeBannerClass(tone: 'danger' | 'warning' | 'neutral' | 'ok'): string {
-  switch (tone) {
-    case 'danger':
-      return 'rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-950'
-    case 'warning':
-      return 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950'
-    case 'ok':
-      return 'rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950'
-    default:
-      return 'rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900'
-  }
 }
 
 export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
@@ -638,59 +625,53 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                   const snapshot = buildDdLastRunSnapshot(metadata)
                   const outcome = resolveGeospatialOutcome(metadata, snapshot)
                   return (
-                    <div className="mt-3 space-y-2">
-                      <p className={outcomeBannerClass(outcome.tone)}>
-                        <span className="block text-[10px] font-bold uppercase tracking-wide opacity-80">
-                          {outcome.label}
-                        </span>
-                        {outcome.primary}
-                      </p>
-                      {outcome.secondary && (
-                        <p className="text-xs text-slate-600">{outcome.secondary}</p>
-                      )}
-                      {metadata.forest_types_2020?.ok &&
-                        metadata.forest_types_2020.ha_forest_typed_total != null &&
-                        metadata.forest_types_2020.ha_forest_typed_total > 0 && (
-                          <details className="rounded-md border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
-                            <summary className="cursor-pointer font-semibold">
-                              Tipi foresta al 31/12/2020 (informativo)
-                            </summary>
-                            <p className="mt-1 text-emerald-900/95">
-                              Primaria ≈ {metadata.forest_types_2020.ha_primary?.toFixed(2) ?? '—'} ha,
-                              naturalmente rigenerante ≈{' '}
-                              {metadata.forest_types_2020.ha_naturally_regenerating?.toFixed(2) ?? '—'} ha,
-                              piantata ≈ {metadata.forest_types_2020.ha_planted?.toFixed(2) ?? '—'} ha. Solo
-                              fotografia al cut-off, non evoluzione temporale.
-                            </p>
-                          </details>
-                        )}
-                      <p className="text-[11px] text-slate-600 rounded-md border border-slate-200 bg-white px-2 py-1.5">
-                        {EUDR_AOI_LEGAL_NOTICE}
-                        {metadata.eudr_refined?.jrc_dataset_citation
-                          ? ` Dataset: ${metadata.eudr_refined.jrc_dataset_citation}`
-                          : ''}
-                      </p>
-                      <details className="rounded-md border border-amber-100 bg-amber-50/60 p-2 text-[11px] text-amber-950">
-                        <summary className="cursor-pointer font-medium">Fonte dati e limiti</summary>
-                        <ul className="mt-2 list-disc pl-4 space-y-1 text-amber-900/95">
-                          <li>
-                            <strong>Hansen GFC</strong> (UMD/GLAD, ~30 m): un anno di perdita per pixel;
-                            ultimo anno catalogo EE attuale <strong>2024</strong> (v1.12).
-                          </li>
-                          <li>
-                            Dataset non certificato per analisi areali rigorose EUDR — screening da
-                            affiancare ad altre evidenze.
-                          </li>
-                          <li>
-                            Gate raffinato: foresta JRC 2020 ∩ Hansen, soglia 0,5 ha. Sotto soglia le
-                            barre rosse del grafico non equivalgono a deforestazione EUDR.
-                          </li>
-                          <li>
-                            Rosso in mappa/grafico = dall&apos;anno di taglio in poi; blu = anni
-                            precedenti. Hansen non distingue il mese.
-                          </li>
-                        </ul>
-                      </details>
+                    <div className="mt-3">
+                      <GeospatialOutcomeBanner outcome={outcome}>
+                        {metadata.forest_types_2020?.ok &&
+                          metadata.forest_types_2020.ha_forest_typed_total != null &&
+                          metadata.forest_types_2020.ha_forest_typed_total > 0 && (
+                            <details className="rounded-md border border-slate-200 bg-slate-50/80 p-2.5 text-[11px] text-slate-700">
+                              <summary className="cursor-pointer font-medium text-slate-600">
+                                Tipi foresta al 31/12/2020 (informativo)
+                              </summary>
+                              <p className="mt-1 text-slate-600">
+                                Primaria ≈ {metadata.forest_types_2020.ha_primary?.toFixed(2) ?? '—'} ha,
+                                naturalmente rigenerante ≈{' '}
+                                {metadata.forest_types_2020.ha_naturally_regenerating?.toFixed(2) ?? '—'} ha,
+                                piantata ≈ {metadata.forest_types_2020.ha_planted?.toFixed(2) ?? '—'} ha. Solo
+                                fotografia al cut-off, non evoluzione temporale.
+                              </p>
+                            </details>
+                          )}
+                        {metadata.eudr_refined?.jrc_dataset_citation ? (
+                          <p className="text-[11px] text-slate-500">
+                            Dataset: {metadata.eudr_refined.jrc_dataset_citation}
+                          </p>
+                        ) : null}
+                        <details className="rounded-md border border-slate-200 bg-white p-2 text-[11px] text-slate-600">
+                          <summary className="cursor-pointer font-medium text-slate-500">
+                            Fonte dati e limiti
+                          </summary>
+                          <ul className="mt-2 list-disc pl-4 space-y-1">
+                            <li>
+                              <strong>Hansen GFC</strong> (UMD/GLAD, ~30 m): un anno di perdita per pixel;
+                              ultimo anno catalogo EE attuale <strong>2024</strong> (v1.12).
+                            </li>
+                            <li>
+                              Dataset non certificato per analisi areali rigorose EUDR — screening da
+                              affiancare ad altre evidenze.
+                            </li>
+                            <li>
+                              Gate raffinato: foresta JRC 2020 ∩ Hansen, soglia 0,5 ha. Sotto soglia le
+                              barre rosse del grafico non equivalgono a deforestazione EUDR.
+                            </li>
+                            <li>
+                              Rosso in mappa/grafico = dall&apos;anno di taglio in poi; blu = anni
+                              precedenti. Hansen non distingue il mese.
+                            </li>
+                          </ul>
+                        </details>
+                      </GeospatialOutcomeBanner>
                     </div>
                   )
                 })()}

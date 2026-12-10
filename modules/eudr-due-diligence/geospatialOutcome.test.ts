@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDdLastRunSnapshot } from './aoiRiskGate'
-import { resolveGeospatialOutcome } from './geospatialOutcome'
+import { resolveGeospatialOutcome, resolveGeospatialOutcomeFromSnapshot } from './geospatialOutcome'
 import { GEOSPATIAL_OUTCOME_MESSAGES } from './constants/geospatial-outcomes'
 import { JRC_GFC2020_ASSET } from './constants/jrc-gfc2020'
 import type { RunMetadata } from './types/due-diligence-run'
@@ -130,4 +130,13 @@ test('nessuna loss → ACCETTABILE_NO_RELEVANT_LOSS', () => {
   })
   const o = resolveGeospatialOutcome(meta, buildDdLastRunSnapshot(meta))
   assert.equal(o.code, 'ACCETTABILE_NO_RELEVANT_LOSS')
+})
+
+test('snapshot-only path allinea codice esito al path metadata', () => {
+  const meta = runMeta({ '22': 13 }, '2022-06-01')
+  const snap = buildDdLastRunSnapshot(meta)
+  const fromMeta = resolveGeospatialOutcome(meta, snap)
+  const fromSnap = resolveGeospatialOutcomeFromSnapshot(snap)
+  assert.equal(fromSnap.code, fromMeta.code)
+  assert.ok(fromSnap.primary.length > 20)
 })

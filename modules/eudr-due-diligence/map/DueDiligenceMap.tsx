@@ -68,6 +68,43 @@ function computeFocusLotBounds(fc: FeatureCollection): LonLatBounds | null {
   return null
 }
 
+/** Union bbox of all features — for maxBounds / raster Source.bounds (limit EE tile fetches). */
+function computeAllFeatureBounds(fc: FeatureCollection): LonLatBounds | null {
+  const acc: LonLatBounds = {
+    minLon: Infinity,
+    maxLon: -Infinity,
+    minLat: Infinity,
+    maxLat: -Infinity,
+  }
+  let any = false
+  for (const feature of fc.features ?? []) {
+    const b = computeFeatureBounds(feature)
+    if (!b) continue
+    any = true
+    acc.minLon = Math.min(acc.minLon, b.minLon)
+    acc.maxLon = Math.max(acc.maxLon, b.maxLon)
+    acc.minLat = Math.min(acc.minLat, b.minLat)
+    acc.maxLat = Math.max(acc.maxLat, b.maxLat)
+  }
+  return any ? acc : null
+}
+
+/** Pad lon/lat bbox ~10% (min ~0.02°) so outline/tiles non tagliano il bordo AOI. */
+function padBounds(b: LonLatBounds, factor = 0.1): LonLatBounds {
+  const dLon = Math.max((b.maxLon - b.minLon) * factor, 0.02)
+  const dLat = Math.max((b.maxLat - b.minLat) * factor, 0.02)
+  return {
+    minLon: Math.max(-180, b.minLon - dLon),
+    maxLon: Math.min(180, b.maxLon + dLon),
+    minLat: Math.max(-90, b.minLat - dLat),
+    maxLat: Math.min(90, b.maxLat + dLat),
+  }
+}
+
+function boundsToRasterTuple(b: LonLatBounds): [number, number, number, number] {
+  return [b.minLon, b.minLat, b.maxLon, b.maxLat]
+}
+
 function fitMapToBounds(
   mapRef: RefObject<MapRef | null>,
   bounds: LonLatBounds,
@@ -145,10 +182,11 @@ export function DueDiligenceMap({
   const [showLoss, setShowLoss] = useState(true)
   /** Sentinel-2 annual composite — solo AOI; satellite Esri resta sempre a opacità massima */
   const [sentinel2Opacity, setSentinel2Opacity] = useState(0)
-  const [forestOpacity, setForestOpacity] = useState(0.45)
-  const [lossOpacity, setLossOpacity] = useState(0.78)
+  const [forestOpacity, setForestOpacity] = useState(0.55)
+  const [lossOpacity, setLossOpacity] = useState(0.86)
   const [selectedYear, setSelectedYear] = useState<number | null>(null)
   const [aoiBounds, setAoiBounds] = useState<LonLatBounds | null>(null)
+  const [tileBounds, setTileBounds] = useState<LonLatBounds | null>(null)
   const mapRef = useRef<MapRef>(null)
   const pendingFitRef = useRef<{ bounds: LonLatBounds; duration: number } | null>(null)
   const mapReadyRef = useRef(false)
@@ -194,15 +232,26 @@ export function DueDiligenceMap({
       .then((r) => r.json())
       .then((data: FeatureCollection) => {
         setGeojson(data)
-        const bounds = computeFocusLotBounds(data)
-        setAoiBounds(bounds)
-        if (bounds) requestFitToBounds(bounds, 0)
+        const focus = computeFocusLotBounds(data)
+        const all = computeAllFeatureBounds(data)
+        setAoiBounds(focus)
+        setTileBounds(all ? padBounds(all) : null)
+        if (focus) requestFitToBounds(focus, 0)
       })
       .catch(() => {
         setGeojson(null)
         setAoiBounds(null)
+        setTileBounds(null)
       })
   }, [geoJsonUrl])
+
+  const rasterBounds = tileBounds ? boundsToRasterTuple(tileBounds) : undefined
+  const mapMaxBounds = tileBounds
+    ? ([
+        [tileBounds.minLon, tileBounds.minLat],
+        [tileBounds.maxLon, tileBounds.maxLat],
+      ] as [[number, number], [number, number]])
+    : undefined
 
   const mapClass = useMemo(() => className ?? 'w-full h-[480px] rounded-lg border border-slate-200', [className])
 
@@ -284,6 +333,7 @@ export function DueDiligenceMap({
           mapStyle={MAP_STYLE_LIGHT}
           reuseMaps
           maxZoom={22}
+          maxBounds={mapMaxBounds}
         >
           <NavigationControl position="top-right" showCompass={true} />
           {/* Basemap: composito anno selezionato oppure Esri */}
@@ -309,6 +359,7 @@ export function DueDiligenceMap({
               tiles={[activeYearEntry.tilesUrlTemplate]}
               tileSize={256}
               attribution={sentinel2Attribution || 'Sentinel-2'}
+              {...(rasterBounds ? { bounds: rasterBounds } : {})}
             >
               <Layer
                 id="s2-year-layer"
@@ -354,6 +405,7 @@ export function DueDiligenceMap({
               tiles={[forest2020TilesUrlTemplate]}
               tileSize={256}
               attribution={forest2020Attribution || 'JRC'}
+              {...(rasterBounds ? { bounds: rasterBounds } : {})}
             >
               <Layer
                 id="forest-2020-raster"
@@ -369,6 +421,7 @@ export function DueDiligenceMap({
               tiles={[lossTilesUrlTemplate]}
               tileSize={256}
               attribution={lossAttribution || 'Hansen'}
+              {...(rasterBounds ? { bounds: rasterBounds } : {})}
             >
               <Layer
                 id="hansen-loss-raster"

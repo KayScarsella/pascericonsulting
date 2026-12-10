@@ -39,6 +39,7 @@ type EarthEngineComputed = {
 
 type EarthEngineImage = {
   select: (band: string) => EarthEngineImage
+  clip: (geometry: unknown) => EarthEngineImage
   gt: (value: number) => EarthEngineImage
   gte: (value: number) => EarthEngineImage
   eq: (value: number) => EarthEngineImage
@@ -49,10 +50,14 @@ type EarthEngineImage = {
   reduceRegions: (opts: Record<string, unknown>) => EarthEngineComputed
 }
 
+type EarthEngineFeatureCollection = {
+  geometry: () => unknown
+}
+
 type EarthEngineClient = {
   Geometry: (value: unknown) => unknown
   Feature: (geom: unknown) => unknown
-  FeatureCollection: (features: unknown[]) => unknown
+  FeatureCollection: (features: unknown[]) => EarthEngineFeatureCollection
   Image: ((value?: unknown) => EarthEngineImage) & { pixelArea: () => EarthEngineImage }
   Reducer: {
     frequencyHistogram: () => unknown
@@ -250,16 +255,19 @@ export interface EudrAoiAssessmentResult {
   }
 }
 
-function featureCollection(ee: EarthEngineClient, geometries: AoiGeometry[]): unknown {
+function featureCollection(ee: EarthEngineClient, geometries: AoiGeometry[]): EarthEngineFeatureCollection {
   return ee.FeatureCollection(geometries.map((geometry) => ee.Feature(ee.Geometry(geometry))))
 }
 
 async function reduceBatch(ee: EarthEngineClient, geometries: AoiGeometry[]): Promise<BatchSums> {
+  // Stats/gate: reduceRegions solo sulle geometrie AOI (non sul viewport mappa).
   const regions = featureCollection(ee, geometries)
-  const lossyear = ee.Image(HANSEN_ASSET).select('lossyear')
+  // Clip al batch AOI → EE lavora su un’estensione più stretta (pixel fuori AOI esclusi).
+  const batchClip = regions.geometry()
+  const lossyear = ee.Image(HANSEN_ASSET).select('lossyear').clip(batchClip)
   const hasLoss = lossyear.gt(0)
   const maskedAll = lossyear.updateMask(hasLoss).rename('lossyear')
-  const forest2020 = ee.Image(JRC_GFC2020_ASSET).select('Map').eq(1)
+  const forest2020 = ee.Image(JRC_GFC2020_ASSET).select('Map').clip(batchClip).eq(1)
   const forestArea = forest2020.multiply(ee.Image.pixelArea()).rename('forest_m2')
   const postEudrLoss = lossyear.gte(HANSEN_POST_EUDR_MIN_BAND).and(hasLoss)
   const maskedRefined = lossyear.updateMask(postEudrLoss).updateMask(forest2020).rename('lossyear')
@@ -371,8 +379,9 @@ async function reducePlantedRefinedLossPixels(
 }
 
 /**
- * Ettari e istogrammi sommati per particella.
- * L'area è la somma dei pixel (non un dissolve): particelle sovrapposte vengono contate due volte.
+ * Ettari e istogrammi sommati per particella (reduceRegions sull’AOI, non sul viewport).
+ * Poligoni overlapping in upload sono già bloccati; i buffer punti vengono dissolti prima
+ * di arrivare qui — altrimenti particelle sovrapposte conterebbero due volte.
  */
 export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promise<EudrAoiAssessmentResult> {
   const geometries = aoiGeometries.filter(
