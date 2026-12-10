@@ -28,14 +28,11 @@ export const JRC_GFC2020_CITATION =
  */
 export const PLANTED_LOSS_SOFT_FLAG_SHARE = 0.7
 
-/** Short legal notice for map UI + PDF (Art. 9–11). */
-export const EUDR_AOI_LEGAL_NOTICE =
-  'Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art. 9–11 EUDR).'
-
-/** User-facing message when raffinata loss is under 0.5 ha (base mode): no hard gate. */
-export const BASE_MODE_INSUFFICIENT_EVIDENCE_IT =
-  'Evidenza insufficiente e non allineata alla foresta 2020: la loss raffinata (Hansen ∩ JRC) è sotto 0,5 ha. Non si produce un esito hard «non accettabile» sulla sola base Hansen sull’intera AOI.'
-
-/** Soft-flag advisory when planted share threshold is met. */
-export const PLANTED_HARVEST_SOFT_FLAG_IT =
-  'Probabile harvest su planted/plantation — mitigazione documentale consigliata (screening; non prova di conversione agricola).'
+/** Copy esiti + nota legale: fonte unica in geospatial-outcomes. */
+export {
+  EUDR_AOI_LEGAL_NOTICE,
+  BASE_MODE_INSUFFICIENT_EVIDENCE_IT,
+  PLANTED_HARVEST_SOFT_FLAG_IT,
+  MAP_TILES_MISSING_IT,
+  GEOSPATIAL_OUTCOME_MESSAGES,
+} from './geospatial-outcomes'

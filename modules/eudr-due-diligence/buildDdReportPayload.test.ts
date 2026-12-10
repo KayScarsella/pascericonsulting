@@ -50,6 +50,8 @@ test('report PDF include nota legale Art. 9–11 e copy V4', () => {
   assert.ok(payload.methodology_bullets.some((b) => b.includes('Art. 9')))
   assert.ok(payload.ui_blocks.some((b) => (b.body || '').includes('Art. 9')))
   assert.ok(
-    payload.ui_blocks.some((b) => (b.body || '').toLowerCase().includes('nessun hard gate'))
+    payload.ui_blocks.some((b) => (b.body || '').toLowerCase().includes('nessun blocco automatico'))
   )
+  const legalBlocks = payload.ui_blocks.filter((b) => (b.body || '').includes('Art. 9'))
+  assert.equal(legalBlocks.length, 1)
 })

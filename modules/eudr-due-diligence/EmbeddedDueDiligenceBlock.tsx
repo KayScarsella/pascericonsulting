@@ -20,8 +20,9 @@ import {
 import { normalizeAoiInput } from '@/features/eudr-due-diligence/server/earthengine/normalizeAoi'
 import { createClient } from '@infra/supabase/client'
 import { LossYearChart } from '@/features/eudr-due-diligence/map/LossYearChart'
-import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from '@/features/eudr-due-diligence/constants/hansen-version'
-import { tendenzaDeforestazioneUiMessage } from '@/features/eudr-due-diligence/aoiRiskGate'
+import { buildDdLastRunSnapshot } from '@/features/eudr-due-diligence/aoiRiskGate'
+import { resolveGeospatialOutcome } from '@/features/eudr-due-diligence/geospatialOutcome'
+import { EUDR_AOI_LEGAL_NOTICE } from '@/features/eudr-due-diligence/constants/geospatial-outcomes'
 import {
   POLYGON_OVERLAP_ERROR,
   assertNoOverlappingPolygons,
@@ -148,35 +149,17 @@ function readFileAsText(file: File): Promise<string> {
   })
 }
 
-function hasLossFromCutYear(metadata: RunMetadata): boolean {
-  const iso = metadata.cutting_date_iso
-  if (!iso || !/^\d{4}/.test(iso)) return false
-  const y = parseInt(iso.slice(0, 4), 10)
-  if (!Number.isFinite(y) || !metadata.lossyear_histogram) return false
-  return Object.entries(metadata.lossyear_histogram).some(([key, count]) => {
-    const band = Number(key)
-    const calendarYear = band >= 1 && band <= 99 ? 2000 + band : band
-    return calendarYear >= y && Number(count) > 0
-  })
-}
-
-function hasTendenzaDeforestazione(metadata: RunMetadata): boolean {
-  const iso = metadata.cutting_date_iso
-  if (!iso || !/^\d{4}/.test(iso) || !metadata.lossyear_histogram) return false
-  const refinedHa = metadata.eudr_refined?.loss_on_forest_2020_post_eudr_ha
-  // Tendenza hard solo con evidenza raffinata ≥0,5 ha (no hard in base mode).
-  if (refinedHa == null || refinedHa < 0.5) return false
-  const y = parseInt(iso.slice(0, 4), 10)
-  if (!Number.isFinite(y)) return false
-  if (y <= HANSEN_LAST_LOSS_CALENDAR_YEAR) return false
-  if (hasLossFromCutYear(metadata)) return false
-  const forestHist = metadata.eudr_refined?.lossyear_histogram_on_forest_2020
-  const hist = forestHist && Object.keys(forestHist).length > 0 ? forestHist : metadata.lossyear_histogram
-  return Object.entries(hist).some(([key, count]) => {
-    const band = Number(key)
-    const calendarYear = band >= 1 && band <= 99 ? 2000 + band : band
-    return calendarYear === HANSEN_LAST_LOSS_CALENDAR_YEAR && Number(count) > 0
-  })
+function outcomeBannerClass(tone: 'danger' | 'warning' | 'neutral' | 'ok'): string {
+  switch (tone) {
+    case 'danger':
+      return 'rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-950'
+    case 'warning':
+      return 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950'
+    case 'ok':
+      return 'rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950'
+    default:
+      return 'rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900'
+  }
 }
 
 export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
@@ -627,20 +610,6 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
             <div className="min-w-0 space-y-2">
               {/* Badge logica base vs raffinata */}
-              {metadata?.eudr_refined?.jrc_assessment_ok && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha != null &&
-                  metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha >= 0.5 ? (
-                    <span className="rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-semibold text-amber-900">
-                      Logica raffinata (JRC foresta 2020 ∩ Hansen, ≥0,5 ha)
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-slate-100 border border-slate-300 px-3 py-1 text-xs font-medium text-slate-800">
-                      Sotto soglia 0,5 ha — nessun hard gate (evidenza non forest-aligned)
-                    </span>
-                  )}
-                </div>
-              )}
               {mapUrl && (
                 <DueDiligenceMap
                   onMapLoad={undefined}
@@ -664,148 +633,67 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                   cuttingDateIso={metadata.cutting_date_iso}
                 />
               )}
-              {metadata && (
-                <div className="mt-3 space-y-2">
-                  {metadata.cutting_date_iso && (
-                    <p
-                      className={
-                        hasTendenzaDeforestazione(metadata)
-                          ? 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950'
-                          : 'rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900'
-                      }
-                    >
-                      {hasLossFromCutYear(metadata)
-                        ? "Le coordinate inserite evidenziano la presenza di deforestazione per l'anno di taglio (vedi grafico in rosso)."
-                        : hasTendenzaDeforestazione(metadata)
-                          ? tendenzaDeforestazioneUiMessage(
-                              parseInt(metadata.cutting_date_iso!.slice(0, 4), 10)
-                            )
-                          : "Le coordinate inserite non evidenziano la presenza di deforestazione per l'anno di taglio."}
-                    </p>
-                  )}
-                  <p className="text-xs text-slate-600">
-                    <strong>Risultato:</strong> pixel Hansen con loss (tutti gli anni) ≈{' '}
-                    <span className="tabular-nums font-medium">{metadata.loss_pixel_count ?? '—'}</span>
-                    {' · '}
-                    AOI ≈ {metadata.aoi_area_ha?.toFixed(2) ?? '—'} ha
-                  </p>
-                  {metadata.eudr_refined?.jrc_assessment_ok &&
-                    metadata.eudr_refined.forest_2020_ha_in_aoi != null && (
-                      <p className="text-xs text-slate-700 rounded-md bg-slate-100 border border-slate-200 px-2 py-1.5">
-                        <strong>JRC GFC2020 (foresta al 31/12/2020):</strong> nell&apos;AOI ≈{' '}
-                        {metadata.eudr_refined.forest_2020_ha_in_aoi.toFixed(2)} ha (
-                        {metadata.eudr_refined.forest_2020_pct_aoi != null
-                          ? `${metadata.eudr_refined.forest_2020_pct_aoi.toFixed(1)}% dell'AOI`
-                          : '—'}
-                        ). Loss Hansen <em>dopo</em> il 2020 su quella foresta ≈{' '}
-                        {metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha != null
-                          ? `${metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha.toFixed(2)} ha`
-                          : '0 ha'}
-                        {' — '}
-                        {metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha != null &&
-                        metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha >= 0.5
-                          ? 'sopra soglia 0,5 ha → evidenza EUDR-raffinata.'
-                          : 'sotto soglia 0,5 ha o assente → evidenza insufficiente / non forest-aligned; nessun hard gate su Hansen dell’intera AOI.'}
+              {metadata &&
+                (() => {
+                  const snapshot = buildDdLastRunSnapshot(metadata)
+                  const outcome = resolveGeospatialOutcome(metadata, snapshot)
+                  return (
+                    <div className="mt-3 space-y-2">
+                      <p className={outcomeBannerClass(outcome.tone)}>
+                        <span className="block text-[10px] font-bold uppercase tracking-wide opacity-80">
+                          {outcome.label}
+                        </span>
+                        {outcome.primary}
                       </p>
-                    )}
-                  {metadata.eudr_refined?.jrc_assessment_ok &&
-                    metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha != null &&
-                    metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha < 0.5 && (
-                      <p className="text-xs text-slate-800 rounded-md border border-slate-300 bg-slate-50 px-3 py-2">
-                        Evidenza insufficiente e non allineata alla foresta 2020: la loss raffinata è sotto
-                        0,5 ha. Non si produce un esito hard «non accettabile» sulla sola base Hansen
-                        sull&apos;intera AOI.
+                      {outcome.secondary && (
+                        <p className="text-xs text-slate-600">{outcome.secondary}</p>
+                      )}
+                      {metadata.forest_types_2020?.ok &&
+                        metadata.forest_types_2020.ha_forest_typed_total != null &&
+                        metadata.forest_types_2020.ha_forest_typed_total > 0 && (
+                          <details className="rounded-md border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                            <summary className="cursor-pointer font-semibold">
+                              Tipi foresta al 31/12/2020 (informativo)
+                            </summary>
+                            <p className="mt-1 text-emerald-900/95">
+                              Primaria ≈ {metadata.forest_types_2020.ha_primary?.toFixed(2) ?? '—'} ha,
+                              naturalmente rigenerante ≈{' '}
+                              {metadata.forest_types_2020.ha_naturally_regenerating?.toFixed(2) ?? '—'} ha,
+                              piantata ≈ {metadata.forest_types_2020.ha_planted?.toFixed(2) ?? '—'} ha. Solo
+                              fotografia al cut-off, non evoluzione temporale.
+                            </p>
+                          </details>
+                        )}
+                      <p className="text-[11px] text-slate-600 rounded-md border border-slate-200 bg-white px-2 py-1.5">
+                        {EUDR_AOI_LEGAL_NOTICE}
+                        {metadata.eudr_refined?.jrc_dataset_citation
+                          ? ` Dataset: ${metadata.eudr_refined.jrc_dataset_citation}`
+                          : ''}
                       </p>
-                    )}
-                  {metadata.eudr_refined?.planted_share_of_refined_loss != null &&
-                    metadata.eudr_refined.planted_share_of_refined_loss >= 0.7 &&
-                    (metadata.eudr_refined.loss_on_forest_2020_post_eudr_ha ?? 0) >= 0.5 && (
-                      <p className="text-xs text-amber-950 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
-                        Probabile harvest su planted/plantation — mitigazione documentale consigliata
-                        (~{Math.round(metadata.eudr_refined.planted_share_of_refined_loss * 100)}% della
-                        loss raffinata su planted). Non attiva da sola un hard «non accettabile».
-                      </p>
-                    )}
-                  {/* Contesto degrado: tipi foresta al 2020 (JRC subtypes) — solo informativo, fuori hard gate */}
-                  {metadata.forest_types_2020?.ok &&
-                    metadata.forest_types_2020.ha_forest_typed_total != null &&
-                    metadata.forest_types_2020.ha_forest_typed_total > 0 && (
-                      <div className="rounded-md border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
-                        <p className="font-semibold">Contesto degrado forestale (snapshot 31/12/2020)</p>
-                        <p className="mt-1 text-emerald-900/95">
-                          JRC <strong>forest types</strong> nell&apos;AOI (aree classificate foresta):{' '}
-                          <span className="tabular-nums">
-                            primaria ≈ {metadata.forest_types_2020.ha_primary?.toFixed(2) ?? '—'} ha
-                          </span>
-                          ,{' '}
-                          <span className="tabular-nums">
-                            naturalmente rigenerante ≈{' '}
-                            {metadata.forest_types_2020.ha_naturally_regenerating?.toFixed(2) ?? '—'} ha
-                          </span>
-                          ,{' '}
-                          <span className="tabular-nums">
-                            piantata ≈ {metadata.forest_types_2020.ha_planted?.toFixed(2) ?? '—'} ha
-                          </span>
-                          . Il degrado EUDR riguarda in particolare transizioni da primaria/naturale verso
-                          piantagione <em>dopo</em> il 2020 — qui abbiamo solo la fotografia al cut-off, non
-                          l&apos;evoluzione temporale automatica (fuori dal hard gate).
-                        </p>
-                      </div>
-                    )}
-                  {metadata.forest_types_2020 && !metadata.forest_types_2020.ok && (
-                    <p className="text-xs text-slate-500">
-                      Tipi foresta JRC non disponibili: {metadata.forest_types_2020.error ?? '—'}
-                    </p>
-                  )}
-                  <p className="text-[11px] text-slate-600 rounded-md border border-slate-200 bg-white px-2 py-1.5">
-                    Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art.
-                    9–11 EUDR).
-                    {metadata.eudr_refined?.jrc_dataset_citation
-                      ? ` Dataset: ${metadata.eudr_refined.jrc_dataset_citation}`
-                      : ''}
-                  </p>
-                  <details className="rounded-md border border-amber-100 bg-amber-50/60 p-2 text-[11px] text-amber-950">
-                    <summary className="cursor-pointer font-medium">Fonte dati e limiti</summary>
-                    <ul className="mt-2 list-disc pl-4 space-y-1 text-amber-900/95">
-                      <li>
-                        <strong>Hansen GFC</strong> (UMD/GLAD, Landsat, ~30 m) mappa <em>stand-replacement
-                        loss</em> con un <strong>anno</strong> per pixel; l&apos;ultimo anno disponibile nel
-                        catalogo EE attuale è il <strong>2024</strong> (v1.12). Quando GLAD pubblica una
-                        versione successiva si potrà estendere agli anni successivi aggiornando l&apos;asset
-                        in codice.
-                      </li>
-                      <li>
-                        Il fornitore indica che il dataset <strong>non è provato</strong> per analisi
-                        areali rigorose EUDR; va usato come <strong>screening</strong> insieme ad altre
-                        evidenze.
-                      </li>
-                      <li>
-                        <strong>Rigorosità EUDR:</strong> nessun automatismo è &quot;il più rigoroso&quot; al
-                        100% — la Commissione indica JRC GFC2020 come fonte <em>non obbligatoria</em> ma
-                        allineata al cut-off; l&apos;approccio raffinato (foresta 2020 + loss successiva +
-                        soglia ha) riduce falsi positivi rispetto al solo Hansen.
-                      </li>
-                      <li>
-                        <strong>Data di taglio vs anno Hansen:</strong> se il taglio è a fine anno e la loss
-                        cade nello stesso anno, Hansen non distingue mese — usare i compositi Sentinel-2 per
-                        anno nella mappa o verifica manuale. In mappa/grafico il <strong>rosso</strong> è dalla
-                        data di taglio in poi (≥ anno taglio), così la loss nell&apos;anno inserito è evidenziata;
-                        il <strong>blu</strong> è solo per gli anni precedenti. Il gate risultato segue i metadati
-                        run (JRC ∩ Hansen / soglie).
-                      </li>
-                      <li>
-                        Questo flusso usa <strong>JRC GFC2020 V4</strong> + <strong>GFT subtypes V2</strong>{' '}
-                        (10 m) per la foresta al 31/12/2020 e, sopra soglia 0,5 ha, per il gate raffinato.
-                        Non si afferma un uplift di accuratezza certificato rispetto a V3.
-                      </li>
-                      <li>
-                        Per <strong>frequenza maggiore</strong> (es. Sentinel-2 ogni ~5 giorni) servono
-                        time-series/bi-temporale dedicate oltre questo screening.
-                      </li>
-                    </ul>
-                  </details>
-                </div>
-              )}
+                      <details className="rounded-md border border-amber-100 bg-amber-50/60 p-2 text-[11px] text-amber-950">
+                        <summary className="cursor-pointer font-medium">Fonte dati e limiti</summary>
+                        <ul className="mt-2 list-disc pl-4 space-y-1 text-amber-900/95">
+                          <li>
+                            <strong>Hansen GFC</strong> (UMD/GLAD, ~30 m): un anno di perdita per pixel;
+                            ultimo anno catalogo EE attuale <strong>2024</strong> (v1.12).
+                          </li>
+                          <li>
+                            Dataset non certificato per analisi areali rigorose EUDR — screening da
+                            affiancare ad altre evidenze.
+                          </li>
+                          <li>
+                            Gate raffinato: foresta JRC 2020 ∩ Hansen, soglia 0,5 ha. Sotto soglia le
+                            barre rosse del grafico non equivalgono a deforestazione EUDR.
+                          </li>
+                          <li>
+                            Rosso in mappa/grafico = dall&apos;anno di taglio in poi; blu = anni
+                            precedenti. Hansen non distingue il mese.
+                          </li>
+                        </ul>
+                      </details>
+                    </div>
+                  )
+                })()}
             </div>
           </div>
         )}

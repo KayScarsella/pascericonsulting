@@ -25,6 +25,7 @@ import {
   BASE_MODE_INSUFFICIENT_EVIDENCE_IT,
   PLANTED_HARVEST_SOFT_FLAG_IT,
 } from './constants/eudr-aoi-gate'
+import { tendenzaOutcomeCopy } from './constants/geospatial-outcomes'
 import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from './constants/hansen-version'
 
 /** Persisted on assessment_sessions.metadata after each completed AOI run */
@@ -270,19 +271,19 @@ export function detectTendenzaDeforestazione(args: {
   return hasLossInCalendarYear(args.histogram, lastYear)
 }
 
-/** Testo del blocco UI/PDF (callout mappa / analisi). `(anno)` = anno di taglio/raccolta. */
+/** Testo del blocco UI/PDF (callout mappa / analisi). */
 export function tendenzaDeforestazioneUiMessage(
   cuttingYear: number,
   lastYear: number = HANSEN_LAST_LOSS_CALENDAR_YEAR
 ): string {
-  return `Tendenza alla deforestazione: perdita di copertura forestale rilevata dall'ultimo dato disponibile (Hansen ${lastYear}) in aree con data di raccolta/taglio successiva al periodo analizzato.(${cuttingYear})`
+  return tendenzaOutcomeCopy(cuttingYear, lastYear).primary
 }
 
 export function tendenzaDeforestazioneReason(
   cuttingYear: number,
   lastYear: number = HANSEN_LAST_LOSS_CALENDAR_YEAR
 ): string {
-  return `${tendenzaDeforestazioneUiMessage(cuttingYear, lastYear)} Il gate classico post-taglio non conterebbe questa loss.`
+  return `${tendenzaDeforestazioneUiMessage(cuttingYear, lastYear)} Il controllo classico post-taglio non conterebbe questa perdita.`
 }
 
 export function cuttingYearFromIso(iso: string | null | undefined): number | null {
@@ -527,19 +528,26 @@ export function buildDdLastRunSnapshot(meta: RunMetadata): DdLastRunSnapshot {
   }
 
   const advisory_notes: string[] = []
+  // Nota legale una sola volta; gli esiti operatore stanno in resolveGeospatialOutcome (UI/PDF).
   advisory_notes.push(EUDR_AOI_LEGAL_NOTICE)
-  advisory_notes.push(
-    'Hansen fornisce un anno di loss per pixel, non la data esatta. Per una visione più vicina alla data di taglio servono immagini Sentinel-2 (compositi per anno nella mappa) o analisi mensile dedicate.'
-  )
+  if (!jrcOk) {
+    advisory_notes.push(
+      'Analisi foresta 2020 incompleta: non si emette un verdetto hard basato solo su Hansen.'
+    )
+  }
   if (jrcOk && !gateUsesJrc) {
     advisory_notes.push(BASE_MODE_INSUFFICIENT_EVIDENCE_IT)
   }
   if (planted_soft_flag) {
     const pct =
       plantedShare != null && Number.isFinite(plantedShare)
-        ? ` (~${Math.round(plantedShare * 100)}% della loss raffinata su planted)`
-        : ''
-    advisory_notes.push(`${PLANTED_HARVEST_SOFT_FLAG_IT}${pct}`)
+        ? Math.round(plantedShare * 100)
+        : null
+    advisory_notes.push(
+      pct != null
+        ? `${PLANTED_HARVEST_SOFT_FLAG_IT} (circa ${pct}% su piantata).`
+        : PLANTED_HARVEST_SOFT_FLAG_IT
+    )
   }
   if (meta.cutting_date_iso && /^\d{4}/.test(meta.cutting_date_iso)) {
     const cy = parseInt(meta.cutting_date_iso.slice(0, 4), 10)

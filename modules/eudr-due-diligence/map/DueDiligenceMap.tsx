@@ -5,6 +5,7 @@ import Map, { Source, Layer, NavigationControl, type MapRef } from 'react-map-gl
 import type { LayerProps } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { COLOR_POST_CUT, COLOR_POST_EU_ONLY } from '../constants/hansen-visual'
+import { MAP_TILES_MISSING_IT } from '../constants/geospatial-outcomes'
 
 const MAP_STYLE_LIGHT = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
 
@@ -450,9 +451,6 @@ export function DueDiligenceMap({
             Non è l&apos;unica fonte ammessa dall&apos;UE ma è quella esplicitamente legata al cut-off EUDR.
           </p>
         )}
-        <p className="text-slate-600">
-          Screening geospaziale non vincolante. GFC/GFT non sostituiscono la due diligence (Art. 9–11 EUDR).
-        </p>
         {activeYearEntry && (
           <p>
             <strong>Sentinel-2 {selectedYear}:</strong> composito annuale ad alta risoluzione sull&apos;area di
@@ -460,7 +458,7 @@ export function DueDiligenceMap({
           </p>
         )}
         {!lossTilesUrlTemplate && (
-          <p className="text-amber-800">Solo AOI — rieseguire l&apos;analisi per i layer Hansen/foresta.</p>
+          <p className="text-amber-800">{MAP_TILES_MISSING_IT}</p>
         )}
       </div>
     </div>
