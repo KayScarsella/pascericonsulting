@@ -67,7 +67,7 @@ export const AOI_GATE_MITIGATED_ANSWER = 'mitigato'
 
 export const AOI_GATE_ANSWER_LABELS: Record<string, string> = {
   triggered: 'Evidenza geospaziale',
-  tendenza_deforestazione: 'Tendenza deforestazione',
+  tendenza_deforestazione: 'Tendenza alla deforestazione',
   mitigato: 'Mitigato',
 }
 
@@ -99,10 +99,15 @@ export function aoiGateAnswerLabel(raw: string | null | undefined): string {
   return key ? AOI_GATE_ANSWER_LABELS[key] : raw
 }
 
+function reasonLooksLikeTendenza(reason: string): boolean {
+  const text = reason.toLowerCase()
+  return text.includes('tendenza alla deforestazione') || text.includes('tendenza deforestazione')
+}
+
 export function isAoiTendenza(dd: DdLastRunSnapshot | null | undefined): boolean {
   return (
     dd?.tendenza_deforestazione === true &&
-    (dd.reasons || []).some((r) => r.toLowerCase().includes('tendenza deforestazione'))
+    (dd.reasons || []).some((r) => reasonLooksLikeTendenza(r))
   )
 }
 
@@ -248,19 +253,19 @@ export function detectTendenzaDeforestazione(args: {
   return hasLossInCalendarYear(args.histogram, lastYear)
 }
 
-export function tendenzaDeforestazioneReason(
-  cuttingYear: number,
-  lastYear: number = HANSEN_LAST_LOSS_CALENDAR_YEAR
-): string {
-  return `Tendenza deforestazione: loss rilevata nell’ultimo anno Hansen disponibile (${lastYear}) con data di taglio successiva (${cuttingYear}). Il gate classico post-taglio non conterebbe questa loss.`
-}
-
-/** Testo del blocco UI/PDF, senza la nota sul gate classico. */
+/** Testo del blocco UI/PDF (callout mappa / analisi). `(anno)` = anno di taglio/raccolta. */
 export function tendenzaDeforestazioneUiMessage(
   cuttingYear: number,
   lastYear: number = HANSEN_LAST_LOSS_CALENDAR_YEAR
 ): string {
-  return `Tendenza deforestazione: loss rilevata nell’ultimo anno Hansen disponibile (${lastYear}) con data di taglio successiva (${cuttingYear}).`
+  return `Tendenza alla deforestazione: perdita di copertura forestale rilevata dall'ultimo dato disponibile (Hansen ${lastYear}) in aree con data di raccolta/taglio successiva al periodo analizzato.(${cuttingYear})`
+}
+
+export function tendenzaDeforestazioneReason(
+  cuttingYear: number,
+  lastYear: number = HANSEN_LAST_LOSS_CALENDAR_YEAR
+): string {
+  return `${tendenzaDeforestazioneUiMessage(cuttingYear, lastYear)} Il gate classico post-taglio non conterebbe questa loss.`
 }
 
 export function cuttingYearFromIso(iso: string | null | undefined): number | null {
@@ -278,7 +283,7 @@ export function snapshotNeedsTendenzaUpgrade(snapshot: DdLastRunSnapshot): boole
 }
 
 function snapshotHasTendenzaReason(reasons: string[] | undefined): boolean {
-  return (reasons || []).some((r) => r.toLowerCase().includes('tendenza deforestazione'))
+  return (reasons || []).some((r) => reasonLooksLikeTendenza(r))
 }
 
 /**
@@ -342,12 +347,16 @@ export function alignReportGateWithSnapshot<T extends DdReportGateFields>(
   const blocks = [...(payload.ui_blocks ?? [])]
   const idx = blocks.findIndex((block) => {
     const heading = (block.heading || '').trim().toLowerCase()
-    return heading === 'messaggio sintetico' || heading === 'tendenza deforestazione'
+    return (
+      heading === 'messaggio sintetico' ||
+      heading === 'tendenza deforestazione' ||
+      heading === 'tendenza alla deforestazione'
+    )
   })
   if (idx >= 0) {
-    blocks[idx] = { heading: 'Tendenza deforestazione', body }
+    blocks[idx] = { heading: 'Tendenza alla deforestazione', body }
   } else {
-    blocks.unshift({ heading: 'Tendenza deforestazione', body })
+    blocks.unshift({ heading: 'Tendenza alla deforestazione', body })
   }
 
   return {
@@ -521,7 +530,7 @@ export function applyAoiGateToEudrRiskResult(
     label: isTendenza
       ? `Tendenza deforestazione (loss nell’ultimo anno Hansen ${HANSEN_LAST_LOSS_CALENDAR_YEAR} con data di taglio successiva)`
       : 'Screening geospaziale AOI (Hansen + JRC GFC2020 dove applicabile): evidenza post-cutoff EUDR; con data di taglio, solo loss con anno ≥ max(2021, anno taglio)',
-    shortLabel: isTendenza ? 'Tendenza deforestazione' : 'Screening AOI (EUDR)',
+    shortLabel: isTendenza ? 'Tendenza alla deforestazione' : 'Screening AOI (EUDR)',
     riskIndex: mitigated ? AOI_GATE_MITIGATED_RISK_INDEX : AOI_GATE_RISK_INDEX,
     answerRaw: mitigated ? AOI_GATE_MITIGATED_ANSWER : aoiGateUnmitigatedAnswer(ddLastRun),
     answerLabel: mitigated ? AOI_GATE_ANSWER_LABELS.mitigato : normalizedReasons.join(' '),

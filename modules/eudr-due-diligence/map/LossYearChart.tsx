@@ -3,6 +3,7 @@
 import type { LossYearHistogram } from '../types/due-diligence-run'
 import { COLOR_POST_CUT, COLOR_POST_EU_ONLY } from '../constants/hansen-visual'
 import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from '../constants/hansen-version'
+import { tendenzaDeforestazioneUiMessage } from '../aoiRiskGate'
 
 /** Cut-off EUDR: loss rilevante dal 2021 in poi; rosso = dall'anno di taglio in poi (≥). */
 const EUDR_MIN_YEAR = 2021
@@ -57,7 +58,7 @@ export function LossYearChart({ histogram, cuttingDateIso }: Props) {
       : hasLossFromCutYearOnward
         ? "Le coordinate inserite evidenziano la presenza di deforestazione per l'anno di taglio (vedi grafico in rosso)."
         : showTendenzaDeforestazione
-          ? `Tendenza deforestazione: loss rilevata nell’ultimo anno Hansen disponibile (${HANSEN_LAST_LOSS_CALENDAR_YEAR}) con data di taglio successiva (${cuttingYear}).`
+          ? tendenzaDeforestazioneUiMessage(cuttingYear)
           : "Le coordinate inserite non evidenziano la presenza di deforestazione per l'anno di taglio."
 
   if (entries.length === 0) {

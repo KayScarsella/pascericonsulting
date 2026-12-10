@@ -31,6 +31,10 @@ import {
   simplifyAoiGeometries,
   type AoiGeometry,
 } from '@/features/eudr-due-diligence/prepareAoiGeometry'
+import {
+  POLYGON_OVERLAP_ERROR,
+  assertNoOverlappingPolygons,
+} from '@/features/eudr-due-diligence/polygonOverlap'
 import { removePreviousDueDiligenceRuns } from '@/features/eudr-due-diligence/storage/cleanupSessionRuns'
 import { composeAoiPosterEeImage } from '@/features/eudr-due-diligence/server/earthengine/aoiMapLayerSpecs'
 import { buffer as turfBuffer } from '@turf/buffer'
@@ -261,6 +265,15 @@ async function runDueDiligenceWithNormalized(
         "Anno di taglio obbligatorio: inserire un anno valido (YYYY) prima di eseguire l'analisi.",
     }
   }
+  try {
+    assertNoOverlappingPolygons(normalized.geometries as AoiGeometry[])
+  } catch (overlapError) {
+    return {
+      error:
+        overlapError instanceof Error ? overlapError.message : POLYGON_OVERLAP_ERROR,
+    }
+  }
+
   const hasPoints = hasPointGeometries(normalized.geometries)
   let validPointBufferAreaHa: number | null = null
   if (hasPoints) {
@@ -696,6 +709,15 @@ export async function stageDueDiligenceAoiForSession(
       return {
         error:
           'AOI non valida: caricare GeoJSON Point/MultiPoint/Polygon/MultiPolygon, oppure Feature/FeatureCollection (WGS84).',
+      }
+    }
+
+    try {
+      assertNoOverlappingPolygons(normalized.geometries as AoiGeometry[])
+    } catch (overlapError) {
+      return {
+        error:
+          overlapError instanceof Error ? overlapError.message : POLYGON_OVERLAP_ERROR,
       }
     }
 
