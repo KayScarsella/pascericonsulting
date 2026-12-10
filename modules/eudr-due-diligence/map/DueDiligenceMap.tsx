@@ -101,6 +101,8 @@ type Props = {
   lossTilesUrlTemplate?: string | null
   lossAttribution?: string
   lossDualClassMode?: boolean
+  /** Rosso = ultimo anno Hansen (taglio successivo al catalogo) */
+  lossTendenzaDualMode?: boolean
   /** Overlay verde: foresta JRC al 31/12/2020 */
   forest2020TilesUrlTemplate?: string | null
   forest2020Attribution?: string
@@ -128,6 +130,7 @@ export function DueDiligenceMap({
   lossTilesUrlTemplate,
   lossAttribution,
   lossDualClassMode = false,
+  lossTendenzaDualMode = false,
   forest2020TilesUrlTemplate,
   forest2020Attribution,
   sentinel2YearTiles,
@@ -429,11 +432,15 @@ export function DueDiligenceMap({
           <div className="flex flex-wrap gap-4 pb-2 border-b border-slate-200">
             <span className="inline-flex items-center gap-2 font-medium">
               <span className="h-4 w-4 rounded shadow-sm" style={{ backgroundColor: COLOR_POST_EU_ONLY }} />
-              Blu: loss 2021…anno prima del taglio (escluso anno inserito)
+              {lossTendenzaDualMode
+                ? 'Blu: loss 2021…anno prima dell’ultimo Hansen'
+                : 'Blu: loss 2021…anno prima del taglio (escluso anno inserito)'}
             </span>
             <span className="inline-flex items-center gap-2 font-medium">
               <span className="h-4 w-4 rounded shadow-sm" style={{ backgroundColor: COLOR_POST_CUT }} />
-              Rosso: dall&apos;anno di taglio in poi (≥) — incluso l&apos;anno inserito
+              {lossTendenzaDualMode
+                ? 'Rosso: loss nell’ultimo anno Hansen (tendenza / evidenza indicativa)'
+                : 'Rosso: dall’anno di taglio in poi (≥) — incluso l’anno inserito'}
             </span>
           </div>
         )}

@@ -4,6 +4,11 @@ import type { LossYearHistogram } from '../types/due-diligence-run'
 import { COLOR_POST_CUT, COLOR_POST_EU_ONLY } from '../constants/hansen-visual'
 import { HANSEN_LAST_LOSS_CALENDAR_YEAR } from '../constants/hansen-version'
 import { tendenzaDeforestazioneUiMessage } from '../aoiRiskGate'
+import {
+  isHansenLossYearRed,
+  parseCuttingCalendarYear,
+  resolveHansenMapClassification,
+} from './hansenMapClassification'
 
 /** Cut-off EUDR: loss rilevante dal 2021 in poi; rosso = dall'anno di taglio in poi (≥). */
 const EUDR_MIN_YEAR = 2021
@@ -18,14 +23,9 @@ function lossyearBandToCalendarYear(bandValue: number): number {
   return bandValue
 }
 
-function parseCuttingYear(iso: string | null | undefined): number | null {
-  if (!iso || !/^\d{4}/.test(iso)) return null
-  const y = parseInt(iso.slice(0, 4), 10)
-  return Number.isFinite(y) ? y : null
-}
-
 export function LossYearChart({ histogram, cuttingDateIso }: Props) {
-  const cuttingYear = parseCuttingYear(cuttingDateIso ?? undefined)
+  const cuttingYear = parseCuttingCalendarYear(cuttingDateIso ?? undefined)
+  const classification = resolveHansenMapClassification(cuttingDateIso)
 
   const allFromEudr = Object.entries(histogram)
     .map(([key, count]) => {
@@ -129,7 +129,10 @@ export function LossYearChart({ histogram, cuttingDateIso }: Props) {
     )
   }
 
-  // Blu = anni prima del taglio; rosso = anno taglio e successivi (come mappa — loss nell'anno inserito è rossa)
+  const tendenzaDual = classification.mode === 'tendenza-dual'
+  const redLegendYear = tendenzaDual ? HANSEN_LAST_LOSS_CALENDAR_YEAR : cuttingYear!
+
+  // Blu = anni prima del taglio; rosso = anno taglio e successivi (o ultimo Hansen in tendenza)
   return (
     <div className="space-y-3">
       {explicitResultMessage && (
@@ -145,33 +148,53 @@ export function LossYearChart({ histogram, cuttingDateIso }: Props) {
       )}
       <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
         <p className="text-sm font-semibold text-slate-800">
-          Pixel di forest loss (Hansen) — <strong>rosso dall&apos;anno {cuttingYear} in poi</strong>
+          Pixel di forest loss (Hansen) —{' '}
+          {tendenzaDual ? (
+            <strong>rosso = ultimo anno Hansen ({HANSEN_LAST_LOSS_CALENDAR_YEAR})</strong>
+          ) : (
+            <strong>rosso dall&apos;anno {cuttingYear} in poi</strong>
+          )}
         </p>
         <p className="text-xs text-slate-600 mt-1">
-          <strong>Blu</strong> = loss solo negli anni {EUDR_MIN_YEAR}…{cuttingYear - 1} (prima del taglio).{' '}
-          <strong>Rosso</strong> = loss nell&apos;anno di taglio e negli anni successivi (≥ {cuttingYear}). Così
-          se inserisci ad es. il 2024 e c&apos;è loss nel 2024, le colonne {cuttingYear}+ sono rosse e visibili,
-          non tutte blu.
+          {tendenzaDual ? (
+            <>
+              Taglio {cuttingYear} successivo al catalogo Hansen (fino al {HANSEN_LAST_LOSS_CALENDAR_YEAR}).{' '}
+              <strong>Rosso</strong> = loss nell&apos;ultimo anno disponibile (evidenza tendenza).{' '}
+              <strong>Blu</strong> = loss negli anni {EUDR_MIN_YEAR}…{HANSEN_LAST_LOSS_CALENDAR_YEAR - 1}.
+            </>
+          ) : (
+            <>
+              <strong>Blu</strong> = loss solo negli anni {EUDR_MIN_YEAR}…{cuttingYear! - 1} (prima del
+              taglio). <strong>Rosso</strong> = loss nell&apos;anno di taglio e negli anni successivi (≥{' '}
+              {cuttingYear}). Così se inserisci ad es. il 2024 e c&apos;è loss nel 2024, le colonne{' '}
+              {cuttingYear}+ sono rosse e visibili, non tutte blu.
+            </>
+          )}
         </p>
         {cuttingYear === EUDR_MIN_YEAR && (
           <p className="mt-2 text-xs text-slate-600">
             Taglio nel {EUDR_MIN_YEAR}: tutta la loss post-2020 rilevante è in rosso (nessun anno precedente in blu).
           </p>
         )}
-        {hasLossFromCutYearOnward && (
+        {(hasLossFromCutYearOnward || (tendenzaDual && hasLossInLastHansenYear)) && (
           <p className="mt-2 text-xs text-amber-800 rounded-md bg-amber-50 border border-amber-100 px-2 py-1.5">
-            È presente loss nell&apos;anno {cuttingYear} o dopo — coerente con layer rosso su mappa e con il gate
-            se applicabile.
+            {tendenzaDual
+              ? `È presente loss nel ${HANSEN_LAST_LOSS_CALENDAR_YEAR} — coerente con layer rosso su mappa (tendenza).`
+              : `È presente loss nell'anno ${cuttingYear} o dopo — coerente con layer rosso su mappa e con il gate se applicabile.`}
           </p>
         )}
         <div className="mt-2 flex flex-wrap gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: COLOR_POST_EU_ONLY }} />
-            Blu: {EUDR_MIN_YEAR}…{cuttingYear > EUDR_MIN_YEAR ? cuttingYear - 1 : '—'} (solo prima del taglio)
+            Blu:{' '}
+            {tendenzaDual
+              ? `${EUDR_MIN_YEAR}…${HANSEN_LAST_LOSS_CALENDAR_YEAR - 1}`
+              : `${EUDR_MIN_YEAR}…${cuttingYear! > EUDR_MIN_YEAR ? cuttingYear! - 1 : '—'}`}{' '}
+            (prima del rosso)
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: COLOR_POST_CUT }} />
-            Rosso: ≥ {cuttingYear} (anno taglio incluso)
+            Rosso: {tendenzaDual ? `= ${redLegendYear} (tendenza)` : `≥ ${redLegendYear} (anno taglio incluso)`}
           </span>
         </div>
       </div>
@@ -179,7 +202,7 @@ export function LossYearChart({ histogram, cuttingDateIso }: Props) {
       <div className="flex flex-wrap gap-2 items-end">
         {entries.map(({ bandVal, calendarYear, count }) => {
           const h = Math.max(6, (count / maxCount) * 100)
-          const isRed = calendarYear >= cuttingYear!
+          const isRed = isHansenLossYearRed(calendarYear, classification)
           const barColor = isRed ? COLOR_POST_CUT : COLOR_POST_EU_ONLY
           const labelColor = isRed ? 'text-red-900' : 'text-blue-900'
           return (

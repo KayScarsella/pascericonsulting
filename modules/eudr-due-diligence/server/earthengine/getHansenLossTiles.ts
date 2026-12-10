@@ -42,6 +42,7 @@ export interface HansenTilesResult {
   tilesUrlTemplate: string
   attribution: string
   dualClassMode: boolean
+  tendenzaDualMode?: boolean
 }
 
 export async function getHansenLossTilesForAoi(
@@ -55,9 +56,11 @@ export async function getHansenLossTilesForAoi(
     const mapId = await getMapIdPromise(spec.lossImage, spec.visParams)
     return {
       tilesUrlTemplate: mapId.urlFormat!,
-      attribution:
-        'Hansen GFC — rosso = loss dall’anno di taglio in poi (≥); blu = solo 2021…anno prima del taglio',
+      attribution: spec.tendenzaDualMode
+        ? 'Hansen GFC — rosso = loss nell’ultimo anno Hansen (tendenza); blu = 2021…anno precedente'
+        : 'Hansen GFC — rosso = loss dall’anno di taglio in poi (≥); blu = solo 2021…anno prima del taglio',
       dualClassMode: true,
+      ...(spec.tendenzaDualMode ? { tendenzaDualMode: true } : {}),
     }
   }
 

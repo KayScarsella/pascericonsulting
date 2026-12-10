@@ -190,6 +190,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
   const [lossTilesUrlTemplate, setLossTilesUrlTemplate] = useState<string | null>(null)
   const [lossAttribution, setLossAttribution] = useState<string | undefined>(undefined)
   const [lossDualClassMode, setLossDualClassMode] = useState(false)
+  const [lossTendenzaDualMode, setLossTendenzaDualMode] = useState(false)
   const [forest2020TilesUrl, setForest2020TilesUrl] = useState<string | null>(null)
   const [forest2020Attribution, setForest2020Attribution] = useState<string | undefined>(undefined)
   const [sentinel2Years, setSentinel2Years] = useState<Array<{ year: number; tilesUrlTemplate: string }>>([])
@@ -233,6 +234,11 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         setLossTilesUrlTemplate(res.lossTiles.tilesUrlTemplate)
         setLossAttribution(res.lossTiles.attribution)
         setLossDualClassMode(Boolean(res.lossTiles.dualClassMode))
+        setLossTendenzaDualMode(Boolean(res.lossTiles.tendenzaDualMode))
+      } else {
+        setLossTilesUrlTemplate(null)
+        setLossDualClassMode(false)
+        setLossTendenzaDualMode(false)
       }
       if (res.forest2020Tiles?.tilesUrlTemplate) {
         setForest2020TilesUrl(res.forest2020Tiles.tilesUrlTemplate)
@@ -281,6 +287,11 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         setLossTilesUrlTemplate(res.lossTiles.tilesUrlTemplate)
         setLossAttribution(res.lossTiles.attribution)
         setLossDualClassMode(Boolean(res.lossTiles.dualClassMode))
+        setLossTendenzaDualMode(Boolean(res.lossTiles.tendenzaDualMode))
+      } else {
+        setLossTilesUrlTemplate(null)
+        setLossDualClassMode(false)
+        setLossTendenzaDualMode(false)
       }
       if (res.forest2020Tiles?.tilesUrlTemplate) {
         setForest2020TilesUrl(res.forest2020Tiles.tilesUrlTemplate)
@@ -637,6 +648,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                   lossTilesUrlTemplate={lossTilesUrlTemplate}
                   lossAttribution={lossAttribution}
                   lossDualClassMode={lossDualClassMode}
+                  lossTendenzaDualMode={lossTendenzaDualMode}
                   forest2020TilesUrlTemplate={forest2020TilesUrl}
                   forest2020Attribution={forest2020Attribution}
                   sentinel2YearTiles={sentinel2Years}
