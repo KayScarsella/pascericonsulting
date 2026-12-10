@@ -2,33 +2,17 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@core/types/supabase'
 import { EUDR_TOOL_ID } from '@core/constants'
 import {
-  EUDR_Q_CHAIN_COMPLEXITY,
-  EUDR_SPEC_PAESE_GRID_QUESTION_ID,
-  resolveEudrNumPaesiQuestionId,
+  EUDR_DDS_REQUIRED_QUESTION_IDS,
 } from '@/lib/eudr-question-ids'
 import {
   buildEudrOutcomeDescription,
   determineEudrDdsType,
-  type EudrChainComplexity,
+  parseEudrChainComplexity,
   type EudrDdsDeterminationInput,
 } from '@/lib/eudr-dds-determination'
 import type { EudrDdsType } from '@core/types/session'
 import type { RiskCalculationResult } from '@/lib/eudr-risk-calculator'
 import type { DdLastRunSnapshot } from '@/features/eudr-due-diligence/aoiRiskGate'
-
-function parsePositiveInt(raw: string | null | undefined): number | null {
-  if (raw == null || String(raw).trim() === '') return null
-  const n = Number.parseInt(String(raw).trim(), 10)
-  return Number.isFinite(n) && n >= 0 ? n : null
-}
-
-function parseChainComplexity(raw: string | null | undefined): EudrChainComplexity | null {
-  const v = String(raw ?? '')
-    .trim()
-    .toLowerCase()
-  if (v === 'semplice' || v === 'non_semplice') return v
-  return null
-}
 
 export type EudrDdsResponseMaps = {
   answersMap: Record<string, string | null>
@@ -51,7 +35,9 @@ function distinctPaeseIdsFromGrid(answerJson: unknown): string[] {
 }
 
 /**
- * Collect DDS inputs from the root/parent verifica session (chain complexity + countries grid).
+ * Collect DDS inputs from the root/parent verifica session.
+ * Country count/risks come only from the Specie–Paesi grid (the standalone
+ * "numero paesi" question was deleted; do not resurrect it via text search).
  */
 export async function collectEudrDdsInputs(
   supabase: SupabaseClient<Database>,
@@ -66,12 +52,9 @@ export async function collectEudrDdsInputs(
   EudrDdsDeterminationInput,
   'chainComplexity' | 'countryCount' | 'countryRiskCodes' | 'isRiskTrascurabile' | 'aoiGateTriggered'
 >> {
-  const numPaesiQId = await resolveEudrNumPaesiQuestionId(supabase)
-
   const questionIds = [
-    EUDR_SPEC_PAESE_GRID_QUESTION_ID,
-    EUDR_Q_CHAIN_COMPLEXITY,
-    ...(numPaesiQId ? [numPaesiQId] : []),
+    EUDR_DDS_REQUIRED_QUESTION_IDS.SPEC_PAESE_GRID,
+    EUDR_DDS_REQUIRED_QUESTION_IDS.CHAIN_COMPLEXITY,
   ]
 
   const responses = opts.responses
@@ -88,18 +71,16 @@ export async function collectEudrDdsInputs(
           .in('question_id', questionIds)
       ).data
 
-  const gridRow = responses?.find((r) => r.question_id === EUDR_SPEC_PAESE_GRID_QUESTION_ID)
+  const gridRow = responses?.find(
+    (r) => r.question_id === EUDR_DDS_REQUIRED_QUESTION_IDS.SPEC_PAESE_GRID
+  )
   const gridPaeseIds = distinctPaeseIdsFromGrid(gridRow?.answer_json)
+  const countryCount = gridPaeseIds.length
 
-  let countryCount = gridPaeseIds.length
-  if (numPaesiQId) {
-    const numRow = responses?.find((r) => r.question_id === numPaesiQId)
-    const parsed = parsePositiveInt(numRow?.answer_text)
-    if (parsed != null) countryCount = Math.max(countryCount, parsed)
-  }
-
-  const chainRow = responses?.find((r) => r.question_id === EUDR_Q_CHAIN_COMPLEXITY)
-  const chainComplexity = parseChainComplexity(chainRow?.answer_text)
+  const chainRow = responses?.find(
+    (r) => r.question_id === EUDR_DDS_REQUIRED_QUESTION_IDS.CHAIN_COMPLEXITY
+  )
+  const chainComplexity = parseEudrChainComplexity(chainRow?.answer_text)
 
   let countryRiskCodes: string[] = []
   if (gridPaeseIds.length > 0) {

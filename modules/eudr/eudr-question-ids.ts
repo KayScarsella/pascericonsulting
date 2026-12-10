@@ -15,6 +15,24 @@ export const EUDR_SPEC_PAESE_GRID_QUESTION_ID = "03dd3221-ba2f-4c83-9148-8fd06f3
 export const EUDR_Q_CHAIN_COMPLEXITY = "a5b6c7d8-e9f0-4a1b-9c2d-3e4f5a6b7c81"
 
 /**
+ * Question ids that DDS Standard / semplificata determination depends on.
+ * Deleting any of these from Supabase without updating this map + fixture breaks CI.
+ */
+export const EUDR_DDS_REQUIRED_QUESTION_IDS = {
+  CHAIN_COMPLEXITY: EUDR_Q_CHAIN_COMPLEXITY,
+  SPEC_PAESE_GRID: EUDR_SPEC_PAESE_GRID_QUESTION_ID,
+} as const
+
+/**
+ * Questions intentionally removed from the EUDR questionnaire that used to feed DDS.
+ * Kept for guardrail tests — must not reappear as soft dependencies via text search.
+ */
+export const EUDR_DDS_REMOVED_QUESTION_IDS = {
+  /** Hard-deleted in migration 20261002170730 — "numero paesi extra-UE". */
+  NUM_PAESI_EXTRA_UE: "c8d9e0f1-a2b3-4c4d-9e5f-6a7b8c9d0e92",
+} as const
+
+/**
  * Analisi Rischio — "Procedura di importazione da fuori UE" (valori 1–11 = n. società extra-UE).
  * Impostare l'UUID reale da Supabase se noto; altrimenti si usa resolveEudrImportQuestionId.
  */
@@ -22,7 +40,8 @@ export const EUDR_Q_IMPORTAZIONE: string | null = null
 
 /**
  * Ultima sezione Analisi Rischio / catena — numero paesi (legacy).
- * Rimosso dal questionario EUDR (2026-10); resolver resta per sessioni storiche se la riga esistesse ancora.
+ * Rimosso dal questionario EUDR (2026-10). DDS no longer reads this; country count
+ * comes from the Specie–Paesi grid only.
  */
 export const EUDR_Q_NUM_PAESE: string | null = null
 

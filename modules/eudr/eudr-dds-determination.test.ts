@@ -6,6 +6,7 @@ import {
   EUDR_DDS_SEMPLIFICATA_APPENDIX,
   EUDR_DDS_STANDARD_LABEL,
   getEudrDdsPdfOutcomeLine,
+  parseEudrChainComplexity,
 } from '@/lib/eudr-dds-determination'
 
 const baseAccettabile =
@@ -100,4 +101,14 @@ test('buildEudrOutcomeDescription appende Art. 8 per standard', () => {
   const text = buildEudrOutcomeDescription(baseAccettabile, 'standard', true)
   assert.ok(text.includes(baseAccettabile))
   assert.ok(text.includes(EUDR_DDS_STANDARD_LABEL))
+})
+
+test('legacy numeric catena answer maps into semplificata path', () => {
+  const type = determineEudrDdsType({
+    chainComplexity: parseEudrChainComplexity('2'),
+    countryCount: 1,
+    countryRiskCodes: ['RB'],
+    isRiskTrascurabile: true,
+  })
+  assert.equal(type, 'semplificata')
 })
