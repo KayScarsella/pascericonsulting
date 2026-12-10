@@ -71,8 +71,8 @@ function runMeta(
 test('copy UI tendenza include Hansen last year e anno taglio dinamico', () => {
   const msg = tendenzaDeforestazioneUiMessage(2026, 2024)
   assert.match(msg, /^Tendenza alla deforestazione:/)
-  assert.match(msg, /Hansen 2024/)
-  assert.match(msg, /analizzato\.\(2026\)$/)
+  assert.match(msg, /Hansen disponibile \(2024\)/)
+  assert.match(msg, /taglio successiva \(2026\)/)
 })
 
 test('default JRC assets sono GFC V4 e GFT subtypes V2', () => {
@@ -93,7 +93,7 @@ test('taglio 2026 e loss nel 2024 sotto 0,5 ha NON accende hard gate (base mode)
   assert.equal(built.triggers_non_accettabile, false)
   assert.equal(built.tendenza_deforestazione, undefined)
   assert.equal(built.tendenza_rule_applied, true)
-  assert.ok((built.advisory_notes || []).some((n) => n.includes('Evidenza insufficiente')))
+  assert.ok((built.advisory_notes || []).some((n) => n.includes('Nessun blocco automatico')))
 })
 
 test('base mode con loss Hansen AOI non hard-triggera', () => {
@@ -181,7 +181,7 @@ test('soft-flag planted ≥70% senza hard gate se non-planted <0,5 ha', () => {
   )
   assert.equal(built.triggers_non_accettabile, false)
   assert.equal(built.planted_soft_flag, true)
-  assert.ok((built.advisory_notes || []).some((n) => /planted|plantation/i.test(n)))
+  assert.ok((built.advisory_notes || []).some((n) => /piantata|taglio\/raccolta/i.test(n)))
 })
 
 test('mixed sotto soglia planted share resta hard gate', () => {
