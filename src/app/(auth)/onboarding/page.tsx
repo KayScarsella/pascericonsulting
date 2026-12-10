@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { createClient } from '@infra/supabase/client'
 import { useRouter } from 'next/navigation'
 import { AuthBrandedShell } from '@/components/auth/AuthBrandedShell'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 import { ChevronDown, UserPlus } from 'lucide-react'
 
 export default function OnboardingPage() {
@@ -62,11 +63,23 @@ export default function OnboardingPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Nuova password</Label>
-              <Input id="password" name="password" type="password" minLength={8} required />
+              <PasswordInput
+                id="password"
+                name="password"
+                minLength={8}
+                required
+                autoComplete="new-password"
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="confirmPassword">Conferma password</Label>
-              <Input id="confirmPassword" name="confirmPassword" type="password" minLength={8} required />
+              <PasswordInput
+                id="confirmPassword"
+                name="confirmPassword"
+                minLength={8}
+                required
+                autoComplete="new-password"
+              />
             </div>
 
             <details className="group rounded-lg border border-slate-200 bg-slate-50/60 open:bg-white">

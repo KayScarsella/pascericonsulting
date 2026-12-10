@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { loginAction } from '@/actions/auth'
 import { AuthBrandedShell } from '@/components/auth/AuthBrandedShell'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 
 export default function LoginPage() {
   // const router = useRouter() // Non serve più
@@ -56,7 +57,7 @@ export default function LoginPage() {
                   Password dimenticata?
                 </Link>
               </div>
-              <Input id="password" name="password" type="password" required />
+              <PasswordInput id="password" name="password" required autoComplete="current-password" />
             </div>
             <Button className="w-full" type="submit" disabled={loading}>
               {loading ? "Accesso in corso..." : "Accedi"}
