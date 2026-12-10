@@ -12,6 +12,7 @@ import {
   HANSEN_EUDR_MIN_BAND,
 } from '../../constants/hansen-visual'
 import { HANSEN_LOSSYEAR_MAX_BAND } from '../../constants/hansen-version'
+import { resolveHansenMapClassification } from '../../map/hansenMapClassification'
 
 /** Sentinel-2 true-color params — identical to getSentinel2YearCompositeTiles getMapId. */
 export const SENTINEL2_TRUECOLOR_VIS: Record<string, unknown> = {
@@ -19,15 +20,6 @@ export const SENTINEL2_TRUECOLOR_VIS: Record<string, unknown> = {
   min: 0,
   max: 3500,
   gamma: 1.15,
-}
-
-function parseCuttingYearBand(iso: string | null | undefined): number | null {
-  if (!iso || !/^\d{4}/.test(iso)) return null
-  const y = parseInt(iso.slice(0, 4), 10)
-  if (!Number.isFinite(y)) return null
-  const band = y - 2000
-  if (band < 1 || band > HANSEN_LOSSYEAR_MAX_BAND) return null
-  return band
 }
 
 /** Median S2 RGB — filterBounds on `filterGeom`; caller clips for tiles or uses full extent for poster base. */
@@ -51,6 +43,15 @@ export interface HansenLossLayerSpec {
   lossImage: unknown
   visParams: Record<string, unknown>
   dualClassMode: boolean
+  /** True when rosso = ultimo anno Hansen (taglio successivo al catalogo). */
+  tendenzaDualMode?: boolean
+}
+
+const DUAL_CLASS_VIS: Record<string, unknown> = {
+  min: 1,
+  max: 2,
+  palette: [COLOR_POST_EU_ONLY, COLOR_POST_CUT],
+  format: 'png',
 }
 
 /** Same classification + palette as getHansenLossTilesForAoi (getMapId). */
@@ -65,12 +66,12 @@ export function getHansenLossLayerSpec(
   const gf = ee.Image(HANSEN_ASSET).clip(geometry)
   const lossyear = gf.select('lossyear')
   const hasLoss = lossyear.gt(0)
-  const cutBand = parseCuttingYearBand(cuttingDateIso ?? undefined)
   const postEu = lossyear.gte(HANSEN_EUDR_MIN_BAND).and(hasLoss)
+  const classification = resolveHansenMapClassification(cuttingDateIso)
 
-  if (cutBand != null) {
-    const postCut = lossyear.gte(cutBand).and(hasLoss)
-    const postEuOnly = postEu.and(lossyear.lt(cutBand))
+  if (classification.mode === 'dual') {
+    const postCut = lossyear.gte(classification.cutBand).and(hasLoss)
+    const postEuOnly = postEu.and(lossyear.lt(classification.cutBand))
     const classified = ee
       .Image(0)
       .where(postEuOnly, 1)
@@ -78,12 +79,25 @@ export function getHansenLossLayerSpec(
       .updateMask(postEu)
     return {
       lossImage: classified,
-      visParams: {
-        min: 1,
-        max: 2,
-        palette: [COLOR_POST_EU_ONLY, COLOR_POST_CUT],
-      },
+      visParams: { ...DUAL_CLASS_VIS },
       dualClassMode: true,
+    }
+  }
+
+  if (classification.mode === 'tendenza-dual') {
+    const lastBand = classification.lastBand
+    const tendenzaRed = lossyear.eq(lastBand).and(hasLoss)
+    const earlierBlue = postEu.and(lossyear.lt(lastBand))
+    const classified = ee
+      .Image(0)
+      .where(earlierBlue, 1)
+      .where(tendenzaRed, 2)
+      .updateMask(postEu)
+    return {
+      lossImage: classified,
+      visParams: { ...DUAL_CLASS_VIS },
+      dualClassMode: true,
+      tendenzaDualMode: true,
     }
   }
 
@@ -94,6 +108,7 @@ export function getHansenLossLayerSpec(
       min: HANSEN_EUDR_MIN_BAND,
       max: HANSEN_LOSSYEAR_MAX_BAND,
       palette: ['#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554'],
+      format: 'png',
     },
     dualClassMode: false,
   }
@@ -104,17 +119,25 @@ export interface JrcForestLayerSpec {
   visParams: Record<string, unknown>
 }
 
-/** Same image + palette as getJrcForest2020TilesForAoi (getMapId). */
+/**
+ * Same image + palette as getJrcForest2020TilesForAoi (getMapId).
+ * Keep raw Map=1 values (catalog style) + mask; avoid min===max stretch which can
+ * yield empty tiles. PNG preserves transparency over the basemap.
+ */
 export function getJrcForest2020LayerSpec(aoiGeometry: unknown): JrcForestLayerSpec {
   /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
   const ee = require('@google/earthengine') as any
   /* eslint-enable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
   const geometry = ee.Geometry(aoiGeometry)
-  const jrc = ee.Image(JRC_GFC2020_ASSET).select('Map')
-  const forestOnly = jrc.eq(1).updateMask(jrc.eq(1)).clip(geometry)
+  const jrc = ee.Image(JRC_GFC2020_ASSET).select('Map').clip(geometry)
+  const forestOnly = jrc.updateMask(jrc.eq(1))
   return {
     forestImage: forestOnly,
-    visParams: { min: 1, max: 1, palette: ['#15803d'] },
+    visParams: {
+      bands: ['Map'],
+      palette: ['15803d'],
+      format: 'png',
+    },
   }
 }
 
@@ -143,14 +166,16 @@ export function composeAoiPosterEeImage(params: {
   const s2Rgb = ee.Image(s2Median).visualize({ ...SENTINEL2_TRUECOLOR_VIS, opacity: 1 })
 
   const { forestImage, visParams: jrcVis } = getJrcForest2020LayerSpec(geometry)
+  const { format: _jrcFmt, ...jrcVisualize } = jrcVis
   const forestVis = ee.Image(forestImage).visualize({
-    ...jrcVis,
+    ...jrcVisualize,
     opacity: POSTER_LAYER_OPACITY.forest,
   })
 
   const { lossImage, visParams: lossVis } = getHansenLossLayerSpec(geometry, cuttingDateIso)
+  const { format: _lossFmt, ...lossVisualize } = lossVis
   const lossVisImg = ee.Image(lossImage).visualize({
-    ...lossVis,
+    ...lossVisualize,
     opacity: POSTER_LAYER_OPACITY.loss,
   })
 

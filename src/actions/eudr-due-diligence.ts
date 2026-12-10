@@ -241,7 +241,12 @@ async function runDueDiligenceWithNormalized(
   runId?: string
   error?: string
   metadata?: RunMetadata
-  lossTiles?: { tilesUrlTemplate: string; attribution: string; dualClassMode?: boolean }
+  lossTiles?: {
+    tilesUrlTemplate: string
+    attribution: string
+    dualClassMode?: boolean
+    tendenzaDualMode?: boolean
+  }
   forest2020Tiles?: { tilesUrlTemplate: string; attribution: string }
   sentinel2YearTiles?: { years: Array<{ year: number; tilesUrlTemplate: string }>; attribution: string }
 }> {
@@ -421,12 +426,21 @@ async function runDueDiligenceWithNormalized(
     const newestRequestedYear = requestedS2Years[requestedS2Years.length - 1]
 
     const [lossTiles, forest2020TilesResolved, sentinel2YearTilesResolved] = await Promise.all([
-      getHansenLossTilesForAoi(aoiEe, cuttingDate).catch(() => null),
-      getJrcForest2020TilesForAoi(aoiEe).catch(() => null),
+      getHansenLossTilesForAoi(aoiEe, cuttingDate).catch((err) => {
+        console.error('[DD_LOSS_TILES_FAILED]', err instanceof Error ? err.message : err)
+        return null
+      }),
+      getJrcForest2020TilesForAoi(aoiEe).catch((err) => {
+        console.error('[DD_FOREST_TILES_FAILED]', err instanceof Error ? err.message : err)
+        return null
+      }),
       allowSentinel2
         ? getSentinel2YearCompositeTilesForAoi(aoiEe, requestedS2Years)
             .then((res) => (res.years.length > 0 ? res : null))
-            .catch(() => null)
+            .catch((err) => {
+              console.error('[DD_S2_TILES_FAILED]', err instanceof Error ? err.message : err)
+              return null
+            })
         : Promise.resolve(null),
     ])
 
@@ -573,7 +587,12 @@ export async function runDueDiligenceAoiAnalysis(
   runId?: string
   error?: string
   metadata?: RunMetadata
-  lossTiles?: { tilesUrlTemplate: string; attribution: string; dualClassMode?: boolean }
+  lossTiles?: {
+    tilesUrlTemplate: string
+    attribution: string
+    dualClassMode?: boolean
+    tendenzaDualMode?: boolean
+  }
   forest2020Tiles?: { tilesUrlTemplate: string; attribution: string }
   sentinel2YearTiles?: { years: Array<{ year: number; tilesUrlTemplate: string }>; attribution: string }
 }> {
@@ -613,7 +632,12 @@ export async function runDueDiligenceAoiAnalysisFromStorage(
   runId?: string
   error?: string
   metadata?: RunMetadata
-  lossTiles?: { tilesUrlTemplate: string; attribution: string; dualClassMode?: boolean }
+  lossTiles?: {
+    tilesUrlTemplate: string
+    attribution: string
+    dualClassMode?: boolean
+    tendenzaDualMode?: boolean
+  }
   forest2020Tiles?: { tilesUrlTemplate: string; attribution: string }
   sentinel2YearTiles?: { years: Array<{ year: number; tilesUrlTemplate: string }>; attribution: string }
 }> {
