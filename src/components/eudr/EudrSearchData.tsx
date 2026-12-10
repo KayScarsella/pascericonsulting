@@ -64,9 +64,52 @@ type SearchPayload = {
 
 const PAGE_SIZE = 25
 
-/** Plain select only: PostgREST recursive self-embeds need a computed relationship. */
-const ANALISI_SELECT =
-  "id, created_at, status, parent_session_id, final_outcome, metadata, evaluation_code, user_id, profiles ( full_name )" as const
+/**
+ * Lean list projection: avoid shipping full session metadata
+ * (dd_last_run / prefill blobs) on every search row.
+ */
+const ANALISI_LEAN_FIELDS =
+  "id, created_at, status, parent_session_id, final_outcome, evaluation_code, nome_operazione:metadata->>nome_operazione, operation_name:metadata->>operation_name, expiry_date:metadata->>expiry_date, risk_score:metadata->risk_score" as const
+
+const ANALISI_SELECT_USER = ANALISI_LEAN_FIELDS
+
+const ANALISI_SELECT_ADMIN = `${ANALISI_LEAN_FIELDS}, profiles ( full_name )` as const
+
+const VERIFICA_LEAN_FIELDS =
+  "id, created_at, status, final_outcome, nome_commerciale:metadata->>nome_commerciale, is_blocked:metadata->is_blocked, block_reason:metadata->>block_reason, block_variant:metadata->>block_variant, resume_step:metadata->>resume_step, step1_completed_at:metadata->>step1_completed_at, step2_saved_at:metadata->>step2_saved_at" as const
+
+const VERIFICA_SELECT_USER = VERIFICA_LEAN_FIELDS
+
+const VERIFICA_SELECT_ADMIN = `${VERIFICA_LEAN_FIELDS}, profiles ( full_name )` as const
+
+type LeanAnalisiRow = {
+  id: string
+  created_at: string | null
+  status: string | null
+  parent_session_id: string | null
+  final_outcome: string | null
+  evaluation_code: number | null
+  nome_operazione?: string | null
+  operation_name?: string | null
+  expiry_date?: string | null
+  risk_score?: number | string | null
+  profiles?: { full_name?: string | null } | { full_name?: string | null }[] | null
+}
+
+type LeanVerificaRow = {
+  id: string
+  created_at: string | null
+  status: string | null
+  final_outcome: string | null
+  nome_commerciale?: string | null
+  is_blocked?: boolean | null
+  block_reason?: string | null
+  block_variant?: "success" | "warning" | "error" | string | null
+  resume_step?: string | null
+  step1_completed_at?: string | null
+  step2_saved_at?: string | null
+  profiles?: { full_name?: string | null } | { full_name?: string | null }[] | null
+}
 
 export async function EudrSearchData({
   searchParams,
@@ -179,37 +222,67 @@ function applyAnalisiFilters<T extends AnalisiFilterBuilder>(
   return query
 }
 
+function toAnalisiMetadata(row: LeanAnalisiRow): EudrAssessmentSessionRow["metadata"] {
+  const riskScore =
+    row.risk_score == null || row.risk_score === ""
+      ? undefined
+      : typeof row.risk_score === "number"
+        ? row.risk_score
+        : Number(row.risk_score)
+  return {
+    ...(row.nome_operazione ? { nome_operazione: row.nome_operazione } : {}),
+    ...(row.operation_name ? { operation_name: row.operation_name } : {}),
+    ...(row.expiry_date ? { expiry_date: row.expiry_date } : {}),
+    ...(riskScore != null && !Number.isNaN(riskScore) ? { risk_score: riskScore } : {}),
+  }
+}
+
+function toVerificaMetadata(row: LeanVerificaRow): EudrVerificationRow["metadata"] {
+  const variant =
+    row.block_variant === "success" ||
+    row.block_variant === "warning" ||
+    row.block_variant === "error"
+      ? row.block_variant
+      : undefined
+  return {
+    ...(row.nome_commerciale ? { nome_commerciale: row.nome_commerciale } : {}),
+    ...(row.is_blocked != null ? { is_blocked: Boolean(row.is_blocked) } : {}),
+    ...(row.block_reason ? { block_reason: row.block_reason } : {}),
+    ...(variant ? { block_variant: variant } : {}),
+  }
+}
+
+function workflowMetadataFromLean(row: LeanVerificaRow) {
+  return {
+    ...(row.is_blocked != null ? { is_blocked: Boolean(row.is_blocked) } : {}),
+    ...(row.block_variant ? { block_variant: row.block_variant } : {}),
+    ...(row.step1_completed_at ? { step1_completed_at: row.step1_completed_at } : {}),
+    ...(row.step2_saved_at ? { step2_saved_at: row.step2_saved_at } : {}),
+    ...(row.resume_step ? { resume_step: row.resume_step } : {}),
+  }
+}
+
 async function loadAnalisiPage(supabase: SupabaseClient<Database>, key: SearchCacheKey) {
   const start = (key.page - 1) * PAGE_SIZE
   const end = start + PAGE_SIZE - 1
+  const select = key.isAdmin ? ANALISI_SELECT_ADMIN : ANALISI_SELECT_USER
   const ownerUserIds =
     key.q && key.isAdmin ? await resolveOwnerUserIdsForSearch(supabase, key.q) : []
 
-  const countQuery = applyAnalisiFilters(
-    supabase.from("assessment_sessions").select("id", { count: "exact", head: true }),
-    key,
-    ownerUserIds
-  )
+  // One round-trip for page + total (avoids parallel count/list fan-out).
   const listQuery = applyAnalisiFilters(
-    supabase.from("assessment_sessions").select(ANALISI_SELECT),
+    supabase.from("assessment_sessions").select(select, { count: "exact" }),
     key,
     ownerUserIds
   )
-  const [countResult, listResult] = await Promise.all([
-    countQuery,
-    listQuery.order(key.sort, { ascending: key.dir === "asc" }).range(start, end),
-  ])
+  const listResult = await listQuery.order(key.sort, { ascending: key.dir === "asc" }).range(start, end)
 
-  let queryCount = 2
-  const count = countResult.count
-  if (countResult.error) {
-    console.error("Errore durante il conteggio delle analisi EUDR:", countResult.error)
-  }
+  let queryCount = 1
   if (listResult.error) {
     console.error("Errore durante il fetch delle analisi EUDR:", listResult.error)
   }
 
-  const plainRows = listResult.data ?? []
+  const plainRows = (listResult.data ?? []) as unknown as LeanAnalisiRow[]
   const parentCodeById = new Map<string, number>()
   const parentIds = Array.from(
     new Set(
@@ -235,9 +308,9 @@ async function loadAnalisiPage(supabase: SupabaseClient<Database>, key: SearchCa
     status: row.status,
     parent_session_id: row.parent_session_id,
     final_outcome: row.final_outcome,
-    metadata: (row.metadata as EudrAssessmentSessionRow["metadata"]) || null,
+    metadata: toAnalisiMetadata(row),
     evaluation_code: row.evaluation_code,
-    profiles: profileRecord(row.profiles),
+    profiles: profileRecord(row.profiles ?? null),
     parentEvaluationCode:
       row.parent_session_id && parentCodeById.has(row.parent_session_id)
         ? (parentCodeById.get(row.parent_session_id) ?? null)
@@ -246,7 +319,7 @@ async function loadAnalisiPage(supabase: SupabaseClient<Database>, key: SearchCa
 
   return {
     queryCount,
-    totalPages: Math.ceil((count || 0) / PAGE_SIZE) || 1,
+    totalPages: Math.ceil((listResult.count || 0) / PAGE_SIZE) || 1,
     rows: rows.map((row) => toAnalisiRow(row)),
   }
 }
@@ -279,11 +352,9 @@ function profileRecord(
   return profiles
 }
 
-function resumeUrlFromStoredStep(sessionId: string, metadata: unknown): string | null {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null
-  const step = (metadata as { resume_step?: unknown }).resume_step
-  if (step === "risk-analysis") return `/EUDR/risk-analysis?session_id=${sessionId}`
-  if (step === "evaluation") return `/EUDR/evaluation?session_id=${sessionId}`
+function resumeUrlFromStoredStep(sessionId: string, resumeStep: string | null | undefined): string | null {
+  if (resumeStep === "risk-analysis") return `/EUDR/risk-analysis?session_id=${sessionId}`
+  if (resumeStep === "evaluation") return `/EUDR/evaluation?session_id=${sessionId}`
   return null
 }
 
@@ -303,44 +374,32 @@ function applyVerificaFilters<T extends AnalisiFilterBuilder>(
 async function loadVerifichePage(supabase: SupabaseClient<Database>, key: SearchCacheKey) {
   const start = (key.vpage - 1) * PAGE_SIZE
   const end = start + PAGE_SIZE - 1
+  const select = key.isAdmin ? VERIFICA_SELECT_ADMIN : VERIFICA_SELECT_USER
   const ownerUserIds =
     key.vq && key.isAdmin ? await resolveOwnerUserIdsForSearch(supabase, key.vq) : []
 
-  const countQuery = applyVerificaFilters(
-    supabase.from("assessment_sessions").select("id", { count: "exact", head: true }),
-    key,
-    ownerUserIds
-  )
   const listQuery = applyVerificaFilters(
-    supabase
-      .from("assessment_sessions")
-      .select("id, created_at, status, final_outcome, metadata, user_id, profiles ( full_name )"),
+    supabase.from("assessment_sessions").select(select, { count: "exact" }),
     key,
     ownerUserIds
   )
+  const listResult = await listQuery
+    .order(key.vsort, { ascending: key.vdir === "asc" })
+    .range(start, end)
 
-  const [countResult, listResult] = await Promise.all([
-    countQuery,
-    listQuery.order(key.vsort, { ascending: key.vdir === "asc" }).range(start, end),
-  ])
-
-  if (countResult.error) {
-    console.error("Errore durante il conteggio delle verifiche EUDR:", countResult.error)
-  }
   if (listResult.error) {
     console.error("Errore durante il fetch delle verifiche EUDR:", listResult.error)
   }
 
-  const count = countResult.count
-  const rows = listResult.data || []
+  const rows = (listResult.data ?? []) as unknown as LeanVerificaRow[]
   const workflowInputs = rows.flatMap((row) => {
-    if (resumeUrlFromStoredStep(row.id, row.metadata)) return []
+    if (resumeUrlFromStoredStep(row.id, row.resume_step)) return []
     return [
       {
         id: row.id,
         status: row.status,
         final_outcome: row.final_outcome,
-        metadata: row.metadata,
+        metadata: workflowMetadataFromLean(row),
         fallbackStep1Completed:
           row.status === "completed" && row.final_outcome !== "Esente / Non Soggetto",
       },
@@ -352,8 +411,8 @@ async function loadVerifichePage(supabase: SupabaseClient<Database>, key: Search
       : new Map()
 
   return {
-    queryCount: 2 + (workflowInputs.length > 0 ? 1 : 0),
-    totalPagesV: Math.ceil((count || 0) / PAGE_SIZE) || 1,
+    queryCount: 1 + (workflowInputs.length > 0 ? 1 : 0),
+    totalPagesV: Math.ceil((listResult.count || 0) / PAGE_SIZE) || 1,
     rows: rows.map((row) => {
       const workflowState = workflowById.get(row.id)
       return {
@@ -361,12 +420,12 @@ async function loadVerifichePage(supabase: SupabaseClient<Database>, key: Search
         created_at: row.created_at || new Date().toISOString(),
         status: row.status || "in_progress",
         final_outcome: row.final_outcome,
-        metadata: (row.metadata as EudrVerificationRow["metadata"]) || null,
+        metadata: toVerificaMetadata(row),
         resume_url:
-          resumeUrlFromStoredStep(row.id, row.metadata) ??
+          resumeUrlFromStoredStep(row.id, row.resume_step) ??
           workflowState?.resumeUrl ??
           `/EUDR/evaluation?session_id=${row.id}`,
-        owner_name: (row.profiles as { full_name?: string } | null)?.full_name ?? null,
+        owner_name: profileRecord(row.profiles ?? null)?.full_name ?? null,
       }
     }),
   }

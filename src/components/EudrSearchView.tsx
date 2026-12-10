@@ -196,7 +196,7 @@ export function EudrSearchView({
         />
       ) : (
         <DataManagementTable<EudrVerificationRow>
-          title="Verifiche preliminari EUDR"
+          title="Verifiche"
           data={verifications}
           columns={columns}
           getRowId={(row) => row.id}

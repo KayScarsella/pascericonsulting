@@ -177,7 +177,7 @@ export function EudrAnalisiTable({ data, page, totalPages, isAdmin }: EudrAnalis
 
   return (
     <DataManagementTable<EudrAssessmentSessionRow>
-      title="Archivio Analisi EUDR"
+      title="Analisi finali"
       data={data}
       columns={columns}
       getRowId={(row) => row.id}
