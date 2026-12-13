@@ -27,6 +27,26 @@ import {
   POLYGON_OVERLAP_ERROR,
   assertNoOverlappingPolygons,
 } from '@/features/eudr-due-diligence/polygonOverlap'
+
+/** PAS-18 core message + recovery so overlap is not a dead-end UI. */
+const POLYGON_OVERLAP_RECOVERY =
+  'Correggi il GeoJSON (rimuovi le sovrapposizioni tra poligoni) e carica di nuovo il file, oppure incolla un AOI corretto. I punti restano ammessi: i buffer sovrapposti vengono uniti automaticamente in analisi.'
+
+function withOverlapRecovery(message: string): string {
+  if (message !== POLYGON_OVERLAP_ERROR && !message.startsWith(`${POLYGON_OVERLAP_ERROR}.`)) {
+    return message
+  }
+  if (message.includes(POLYGON_OVERLAP_RECOVERY)) return message
+  return `${POLYGON_OVERLAP_ERROR}. ${POLYGON_OVERLAP_RECOVERY}`
+}
+
+function formatAoiParseError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message === POLYGON_OVERLAP_ERROR) {
+    return withOverlapRecovery(err.message)
+  }
+  if (err instanceof Error && err.message.trim()) return err.message
+  return fallback
+}
 import type { RunMetadata } from '@/features/eudr-due-diligence/types/due-diligence-run'
 import { MapPin, Loader2 } from 'lucide-react'
 import {
@@ -188,7 +208,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         pendingAoiHasPoint && parsedArea != null && Number.isFinite(parsedArea) ? parsedArea : null
       const res = await runDueDiligenceAoiAnalysis(sessionId, aoi, cuttingIso, pointBufferArea)
       if (res.error && !res.metadata) {
-        setError(res.error)
+        setError(withOverlapRecovery(res.error))
         return
       }
       if (res.metadata?.status === 'completed' && res.metadata.artifact_paths?.aoi_geojson) {
@@ -222,7 +242,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       } else {
         setSentinel2Years([])
       }
-      if (res.error) setError(res.error)
+      if (res.error) setError(withOverlapRecovery(res.error))
     } finally {
       setLoading(false)
     }
@@ -244,7 +264,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
 
       const res = await runDueDiligenceAoiAnalysisFromStorage(sessionId, storagePath, cuttingIso, pointBufferArea)
       if (res.error && !res.metadata) {
-        setError(res.error)
+        setError(withOverlapRecovery(res.error))
         return
       }
       if (res.metadata?.status === 'completed' && res.metadata.artifact_paths?.aoi_geojson) {
@@ -275,7 +295,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       } else {
         setSentinel2Years([])
       }
-      if (res.error) setError(res.error)
+      if (res.error) setError(withOverlapRecovery(res.error))
     } finally {
       setLoading(false)
     }
@@ -332,11 +352,17 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       setPendingAoiHasPoint(hasPointLikeGeometry(light))
       setConfirmOpen(true)
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'File non valido: servono GeoJSON/JSON con Point/MultiPoint/Polygon/MultiPolygon (WGS84).'
-      setError(message)
+      setConfirmOpen(false)
+      setPendingUploadFile(null)
+      setPendingAoiStoragePath(null)
+      setPendingAoi(null)
+      setPendingAoiHasPoint(false)
+      setError(
+        formatAoiParseError(
+          err,
+          'File non valido: servono GeoJSON/JSON con Point/MultiPoint/Polygon/MultiPolygon (WGS84).'
+        )
+      )
     } finally {
       setLoading(false)
     }
@@ -364,11 +390,14 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       setPendingAoiHasPoint(hasPointLikeGeometry(light))
       setConfirmOpen(true)
     } catch (err) {
-      const message =
-        err instanceof Error && err.message === POLYGON_OVERLAP_ERROR
-          ? err.message
-          : 'JSON non valido. Usa il file oppure incolla GeoJSON valido.'
-      setError(message)
+      setConfirmOpen(false)
+      setPendingUploadFile(null)
+      setPendingAoiStoragePath(null)
+      setPendingAoi(null)
+      setPendingAoiHasPoint(false)
+      setError(
+        formatAoiParseError(err, 'JSON non valido. Usa il file oppure incolla GeoJSON valido.')
+      )
     }
   }
 
@@ -562,6 +591,8 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
             Puoi selezionare più file GeoJSON: vengono uniti in un&apos;unica Area di Interesse e analizzati
             in una sola esecuzione. L&apos;upload su storage avviene solo all&apos;avvio dell&apos;analisi;
             ogni nuova analisi sostituisce file e risultati precedenti per questa sessione.
+            Poligoni con area in comune non sono ammessi (correggi e ricarica); i punti con buffer
+            sovrapposti vengono uniti in analisi.
           </p>
         </div>
 
