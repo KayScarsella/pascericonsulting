@@ -162,6 +162,11 @@ const aoiLineLayer: LayerProps = {
   paint: { 'line-color': '#1e3a8a', 'line-width': 2.5 },
 }
 
+/** Keep Sources mounted: conditional unmount remounts layers on top of AOI (outline/colors vanish). */
+function layerVisibility(visible: boolean): { visibility: 'visible' | 'none' } {
+  return { visibility: visible ? 'visible' : 'none' }
+}
+
 export function DueDiligenceMap({
   onMapLoad,
   geoJsonUrl,
@@ -196,8 +201,11 @@ export function DueDiligenceMap({
     () => sentinel2YearTiles?.map((e) => e.year) ?? [],
     [sentinel2YearTiles]
   )
+  // Resolve year synchronously so first paint uses S2 sources (avoid Esri→S2 remount above AOI).
+  const resolvedYear =
+    selectedYear ?? (yearsAvailable.length > 0 ? yearsAvailable[yearsAvailable.length - 1] : null)
   const activeYearEntry =
-    selectedYear != null ? sentinel2YearTiles?.find((e) => e.year === selectedYear) : null
+    resolvedYear != null ? sentinel2YearTiles?.find((e) => e.year === resolvedYear) : null
 
   function requestFitToBounds(bounds: LonLatBounds, duration: number) {
     if (mapReadyRef.current && mapRef.current) {
@@ -213,12 +221,18 @@ export function DueDiligenceMap({
     }
   }
 
-  useEffect(() => {
-    if (yearsAvailable.length > 0 && selectedYear == null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedYear(yearsAvailable[yearsAvailable.length - 1])
+  function bringAoiLayersToFront() {
+    try {
+      const map = mapRef.current?.getMap() as
+        | { getLayer?: (id: string) => unknown; moveLayer?: (id: string) => void }
+        | undefined
+      if (!map?.moveLayer) return
+      if (map.getLayer?.('aoi-fill')) map.moveLayer('aoi-fill')
+      if (map.getLayer?.('aoi-line')) map.moveLayer('aoi-line')
+    } catch {
+      /* ignore */
     }
-  }, [yearsAvailable, selectedYear])
+  }
 
   useEffect(() => {
     if (!geoJsonUrl) {
@@ -244,6 +258,20 @@ export function DueDiligenceMap({
         setTileBounds(null)
       })
   }, [geoJsonUrl])
+
+  // After any thematic/basemap source change, keep AOI outline above rasters.
+  useEffect(() => {
+    if (!geojson || !mapReadyRef.current) return
+    bringAoiLayersToFront()
+  }, [
+    geojson,
+    showBasemap,
+    showForest2020,
+    showLoss,
+    activeYearEntry?.year,
+    forest2020TilesUrlTemplate,
+    lossTilesUrlTemplate,
+  ])
 
   const rasterBounds = tileBounds ? boundsToRasterTuple(tileBounds) : undefined
   const mapMaxBounds = tileBounds
@@ -298,7 +326,7 @@ export function DueDiligenceMap({
             <span className="text-slate-600">Immagine anno:</span>
             <select
               className="rounded border border-slate-300 px-2 py-1 text-xs"
-              value={selectedYear ?? ''}
+              value={resolvedYear ?? ''}
               onChange={(e) => setSelectedYear(e.target.value ? Number(e.target.value) : null)}
             >
               {yearsAvailable.map((y) => (
@@ -322,6 +350,7 @@ export function DueDiligenceMap({
               pendingFitRef.current = null
               fitMapToBounds(mapRef, pending.bounds, setViewState, pending.duration)
             }
+            bringAoiLayersToFront()
             try {
               const m = mapRef.current?.getMap() as { getCanvas?: () => HTMLCanvasElement } | undefined
               if (m?.getCanvas && onMapLoad) onMapLoad(m as { getCanvas: () => HTMLCanvasElement })
@@ -336,39 +365,43 @@ export function DueDiligenceMap({
           maxBounds={mapMaxBounds}
         >
           <NavigationControl position="top-right" showCompass={true} />
-          {/* Basemap: composito anno selezionato oppure Esri */}
-          {showBasemap && activeYearEntry && (
-            <Source
-              id="satellite-under-s2"
-              type="raster"
-              tiles={SATELLITE_TILES_ESRI}
-              tileSize={256}
-              attribution="Esri"
-            >
-              <Layer
-                id="satellite-under-s2-layer"
+          {/*
+            Basemap + thematic rasters stay mounted; toggle via layout.visibility.
+            Unmounting/remounting appends layers above AOI → outline and colors disappear.
+          */}
+          {activeYearEntry ? (
+            <>
+              <Source
+                id="satellite-under-s2"
                 type="raster"
-                paint={{ 'raster-opacity': 1 }}
-              />
-            </Source>
-          )}
-          {showBasemap && activeYearEntry && (
-            <Source
-              id="s2-year"
-              type="raster"
-              tiles={[activeYearEntry.tilesUrlTemplate]}
-              tileSize={256}
-              attribution={sentinel2Attribution || 'Sentinel-2'}
-              {...(rasterBounds ? { bounds: rasterBounds } : {})}
-            >
-              <Layer
-                id="s2-year-layer"
+                tiles={SATELLITE_TILES_ESRI}
+                tileSize={256}
+                attribution="Esri"
+              >
+                <Layer
+                  id="satellite-under-s2-layer"
+                  type="raster"
+                  layout={layerVisibility(showBasemap)}
+                  paint={{ 'raster-opacity': 1 }}
+                />
+              </Source>
+              <Source
+                id="s2-year"
                 type="raster"
-                paint={{ 'raster-opacity': sentinel2Opacity }}
-              />
-            </Source>
-          )}
-          {showBasemap && !activeYearEntry && highResTiles && (
+                tiles={[activeYearEntry.tilesUrlTemplate]}
+                tileSize={256}
+                attribution={sentinel2Attribution || 'Sentinel-2'}
+                {...(rasterBounds ? { bounds: rasterBounds } : {})}
+              >
+                <Layer
+                  id="s2-year-layer"
+                  type="raster"
+                  layout={layerVisibility(showBasemap)}
+                  paint={{ 'raster-opacity': sentinel2Opacity }}
+                />
+              </Source>
+            </>
+          ) : highResTiles ? (
             <Source
               id="satellite-hires"
               type="raster"
@@ -379,11 +412,11 @@ export function DueDiligenceMap({
               <Layer
                 id="satellite-hires-layer"
                 type="raster"
+                layout={layerVisibility(showBasemap)}
                 paint={{ 'raster-opacity': 1 }}
               />
             </Source>
-          )}
-          {showBasemap && !activeYearEntry && !highResTiles && (
+          ) : (
             <Source
               id="satellite"
               type="raster"
@@ -394,11 +427,12 @@ export function DueDiligenceMap({
               <Layer
                 id="satellite-layer"
                 type="raster"
+                layout={layerVisibility(showBasemap)}
                 paint={{ 'raster-opacity': 1 }}
               />
             </Source>
           )}
-          {showForest2020 && forest2020TilesUrlTemplate && (
+          {forest2020TilesUrlTemplate && (
             <Source
               id="forest-2020"
               type="raster"
@@ -410,11 +444,12 @@ export function DueDiligenceMap({
               <Layer
                 id="forest-2020-raster"
                 type="raster"
+                layout={layerVisibility(showForest2020)}
                 paint={{ 'raster-opacity': forestOpacity }}
               />
             </Source>
           )}
-          {showLoss && lossTilesUrlTemplate && (
+          {lossTilesUrlTemplate && (
             <Source
               id="hansen-loss"
               type="raster"
@@ -426,6 +461,7 @@ export function DueDiligenceMap({
               <Layer
                 id="hansen-loss-raster"
                 type="raster"
+                layout={layerVisibility(showLoss)}
                 paint={{ 'raster-opacity': lossOpacity }}
               />
             </Source>
