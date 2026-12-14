@@ -12,7 +12,10 @@ import {
   aoiMapRenderSessionPath,
   AOI_MAP_RENDER_FILENAME,
 } from '@/features/eudr-due-diligence/storage/paths'
-import { buildDdReportPayload } from '@/features/eudr-due-diligence/storage/buildDdReportPayload'
+import {
+  buildDdReportPayload,
+  type SnapshotSkipReason,
+} from '@/features/eudr-due-diligence/storage/buildDdReportPayload'
 import { runEudrAoiAssessment } from '@/features/eudr-due-diligence/server/earthengine/runEudrAoiAssessment'
 import { getHansenLossTilesForAoi } from '@/features/eudr-due-diligence/server/earthengine/getHansenLossTiles'
 import { getJrcForest2020TilesForAoi } from '@/features/eudr-due-diligence/server/earthengine/getJrcForest2020Tiles'
@@ -191,6 +194,7 @@ async function renderAoiMapPng(
 /**
  * Same EE recipe as the interactive tiles, persisted for PDF.
  * Awaits so dd_report.json has has_snapshot=true before the client navigates to risultato.
+ * On success also sets snapshot_skip_reason=ok so PDF copy does not suggest re-running AOI.
  */
 async function persistAoiMapPng(
   supabase: SupabaseClient,
@@ -216,11 +220,13 @@ async function persistAoiMapPng(
       run_id?: string
       has_snapshot?: boolean
       snapshot_storage_filename?: string
+      snapshot_skip_reason?: SnapshotSkipReason
     }
     if (report.run_id !== runId) return false
 
     report.has_snapshot = true
     report.snapshot_storage_filename = AOI_MAP_RENDER_FILENAME
+    report.snapshot_skip_reason = 'ok'
     await supabase.storage.from('user-uploads').upload(reportPath, JSON.stringify(report), {
       contentType: 'application/json',
       upsert: true,
@@ -228,6 +234,30 @@ async function persistAoiMapPng(
     return true
   } catch {
     return false
+  }
+}
+
+/** Patch dd_report.json skip reason when PNG was rendered but storage/report update failed. */
+async function patchDdReportSnapshotSkipReason(
+  supabase: SupabaseClient,
+  params: { reportPath: string; runId: string; reason: SnapshotSkipReason }
+): Promise<void> {
+  const { reportPath, runId, reason } = params
+  try {
+    const { data: fileData, error: dlErr } = await supabase.storage.from('user-uploads').download(reportPath)
+    if (dlErr || !fileData) return
+    const report = JSON.parse(await fileData.text()) as {
+      run_id?: string
+      snapshot_skip_reason?: SnapshotSkipReason
+    }
+    if (report.run_id !== runId) return
+    report.snapshot_skip_reason = reason
+    await supabase.storage.from('user-uploads').upload(reportPath, JSON.stringify(report), {
+      contentType: 'application/json',
+      upsert: true,
+    })
+  } catch {
+    /* best-effort; PDF falls back to generic missing-snapshot copy */
   }
 }
 
@@ -504,8 +534,13 @@ async function runDueDiligenceWithNormalized(
     }
 
     const ddSnapshot = buildDdLastRunSnapshot(completedMeta)
+    // Provisional skip reason: S2 intentionally skipped, or assume render_failed until poster persists.
+    const provisionalSkipReason: SnapshotSkipReason = allowSentinel2
+      ? 'render_failed'
+      : 's2_bbox_skipped'
     const reportPayload = buildDdReportPayload(completedMeta, ddSnapshot, Boolean(lossTiles?.dualClassMode), {
       hasSnapshot: false,
+      snapshotSkipReason: provisionalSkipReason,
     })
 
     await storage.storage.from('user-uploads').upload(reportPath, JSON.stringify(reportPayload), {
@@ -521,12 +556,20 @@ async function runDueDiligenceWithNormalized(
       }
     }
 
-    await persistAoiMapPng(storage, {
+    const persisted = await persistAoiMapPng(storage, {
       reportPath,
       pngPath,
       runId,
       renderBuf: posterBuf,
     })
+    // render_failed already on report when !posterBuf; distinguish persist failure when PNG existed.
+    if (allowSentinel2 && posterBuf && !persisted) {
+      await patchDdReportSnapshotSkipReason(storage, {
+        reportPath,
+        runId,
+        reason: 'persist_failed',
+      })
+    }
 
     const { data: sessionRow } = await supabase
       .from('assessment_sessions')

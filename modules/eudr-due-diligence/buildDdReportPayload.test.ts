@@ -54,4 +54,50 @@ test('report PDF include nota legale Art. 9–11 e copy V4', () => {
   )
   const legalBlocks = payload.ui_blocks.filter((b) => (b.body || '').includes('Art. 9'))
   assert.equal(legalBlocks.length, 1)
+  assert.equal(payload.has_snapshot, false)
+  assert.equal(payload.snapshot_skip_reason, undefined)
+})
+
+test('report PDF espone snapshot_skip_reason (S2 skip / render)', () => {
+  const meta: RunMetadata = {
+    run_id: 'run-2',
+    session_id: 's2',
+    user_id: 'u1',
+    status: 'completed',
+    created_at: '2026-12-10T10:00:00.000Z',
+    dataset_id: 'UMD/hansen/global_forest_change_2024_v1_12',
+    eudr_cutoff_date: '2020-12-31',
+    pixel_area_m2: 900,
+    loss_pixel_count: 0,
+    lossyear_histogram: {},
+    cutting_date_iso: '2022-01-01',
+    aoi_area_ha: 10,
+    artifact_paths: { aoi_geojson: 'a', metadata_json: 'm' },
+  }
+  const snapshot: DdLastRunSnapshot = {
+    run_id: 'run-2',
+    completed_at: meta.created_at,
+    dataset_id: meta.dataset_id,
+    eudr_cutoff_date: '2020-12-31',
+    loss_pixel_count: 0,
+    has_loss_after_eudr_cutoff: false,
+    has_loss_after_cutting_date: false,
+    triggers_non_accettabile: false,
+    reasons: [],
+    logic_mode: 'base',
+    legal_notice: EUDR_AOI_LEGAL_NOTICE,
+    advisory_notes: [EUDR_AOI_LEGAL_NOTICE],
+  }
+  const skipped = buildDdReportPayload(meta, snapshot, false, {
+    hasSnapshot: false,
+    snapshotSkipReason: 's2_bbox_skipped',
+  })
+  assert.equal(skipped.has_snapshot, false)
+  assert.equal(skipped.snapshot_skip_reason, 's2_bbox_skipped')
+
+  const failed = buildDdReportPayload(meta, snapshot, false, {
+    hasSnapshot: false,
+    snapshotSkipReason: 'render_failed',
+  })
+  assert.equal(failed.snapshot_skip_reason, 'render_failed')
 })
