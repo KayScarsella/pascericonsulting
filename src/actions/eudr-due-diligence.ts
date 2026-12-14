@@ -34,11 +34,12 @@ import {
   simplifyAoiGeometries,
   type AoiGeometry,
 } from '@/features/eudr-due-diligence/prepareAoiGeometry'
-import {
-  POLYGON_OVERLAP_ERROR,
-  assertNoOverlappingPolygons,
-} from '@/features/eudr-due-diligence/polygonOverlap'
+import { aoiHasOverlappingPolygons } from '@/features/eudr-due-diligence/polygonOverlap'
 import { dissolveOverlappingAoiPolygons } from '@/features/eudr-due-diligence/dissolveAoiPolygons'
+import {
+  AOI_UPLOAD_MAX_BYTES,
+  AOI_UPLOAD_MAX_MB,
+} from '@/features/eudr-due-diligence/constants/aoi-upload'
 import { removePreviousDueDiligenceRuns } from '@/features/eudr-due-diligence/storage/cleanupSessionRuns'
 import { composeAoiPosterEeImage } from '@/features/eudr-due-diligence/server/earthengine/aoiMapLayerSpecs'
 import { buffer as turfBuffer } from '@turf/buffer'
@@ -119,26 +120,28 @@ function bufferedAnalysisGeometries(
   }>,
   pointBufferAreaHa: number | null
 ): AoiGeometry[] {
+  let polygonal: AoiGeometry[]
   if (!hasPointGeometries(geometries)) {
-    // Poligoni: overlap già bloccato da assertNoOverlappingPolygons — niente dissolve qui.
-    return simplifyAoiGeometries(geometries as AoiGeometry[])
+    polygonal = geometries as AoiGeometry[]
+  } else {
+    const radiusKm = Math.sqrt((pointBufferAreaHa! * 10000) / Math.PI) / 1000
+    polygonal = geometries.map((g) => {
+      if (g.type === 'Point') {
+        const buffered = turfBuffer(point(g.coordinates as number[]), radiusKm, { units: 'kilometers' })
+        if (!buffered?.geometry) throw new Error('Buffer del punto non riuscito')
+        return buffered.geometry as AoiGeometry
+      }
+      if (g.type === 'MultiPoint') {
+        const buffered = turfBuffer(multiPoint(g.coordinates as number[][]), radiusKm, {
+          units: 'kilometers',
+        })
+        if (!buffered?.geometry) throw new Error('Buffer del punto non riuscito')
+        return buffered.geometry as AoiGeometry
+      }
+      return g as AoiGeometry
+    })
   }
-
-  const radiusKm = Math.sqrt((pointBufferAreaHa! * 10000) / Math.PI) / 1000
-  const polygonal = geometries.map((g) => {
-    if (g.type === 'Point') {
-      const buffered = turfBuffer(point(g.coordinates as number[]), radiusKm, { units: 'kilometers' })
-      if (!buffered?.geometry) throw new Error('Buffer del punto non riuscito')
-      return buffered.geometry as AoiGeometry
-    }
-    if (g.type === 'MultiPoint') {
-      const buffered = turfBuffer(multiPoint(g.coordinates as number[][]), radiusKm, { units: 'kilometers' })
-      if (!buffered?.geometry) throw new Error('Buffer del punto non riuscito')
-      return buffered.geometry as AoiGeometry
-    }
-    return g as AoiGeometry
-  })
-  // Buffer di punti vicini possono sovrapporsi: dissolve prima di EE così reduceRegions non doppio-conta.
+  // Sempre dissolve (anche solo-poligoni): overlap soft-warn UI; EE non deve doppio-contare.
   return dissolveOverlappingAoiPolygons(simplifyAoiGeometries(polygonal))
 }
 
@@ -303,13 +306,9 @@ async function runDueDiligenceWithNormalized(
         "Anno di taglio obbligatorio: inserire un anno valido (YYYY) prima di eseguire l'analisi.",
     }
   }
-  try {
-    assertNoOverlappingPolygons(normalized.geometries as AoiGeometry[])
-  } catch (overlapError) {
-    return {
-      error:
-        overlapError instanceof Error ? overlapError.message : POLYGON_OVERLAP_ERROR,
-    }
+  // Soft-warn: overlap non blocca; bufferedAnalysisGeometries dissolve prima di EE.
+  if (aoiHasOverlappingPolygons(normalized.geometries as AoiGeometry[])) {
+    console.warn('[DD_AOI_OVERLAP] dissolving overlapping polygons before EE assessment')
   }
 
   const hasPoints = hasPointGeometries(normalized.geometries)
@@ -725,8 +724,8 @@ export async function runDueDiligenceAoiAnalysisFromStorage(
 
     const text = await fileData.text()
     const bytes = Buffer.byteLength(text, 'utf8')
-    if (bytes > 10 * 1024 * 1024) {
-      return { error: 'AOI troppo grande: massimo 10MB' }
+    if (bytes > AOI_UPLOAD_MAX_BYTES) {
+      return { error: `AOI troppo grande: massimo ${AOI_UPLOAD_MAX_MB}MB` }
     }
 
     let parsed: unknown
@@ -771,7 +770,9 @@ export async function stageDueDiligenceAoiForSession(
     const { sessionOwnerId } = await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
     const bytes = Buffer.byteLength(geoJsonText, 'utf8')
     if (bytes <= 0) return { error: 'File AOI vuoto' }
-    if (bytes > 10 * 1024 * 1024) return { error: 'AOI troppo grande: massimo 10MB' }
+    if (bytes > AOI_UPLOAD_MAX_BYTES) {
+      return { error: `AOI troppo grande: massimo ${AOI_UPLOAD_MAX_MB}MB` }
+    }
 
     let parsed: unknown
     try {
@@ -787,13 +788,8 @@ export async function stageDueDiligenceAoiForSession(
       }
     }
 
-    try {
-      assertNoOverlappingPolygons(normalized.geometries as AoiGeometry[])
-    } catch (overlapError) {
-      return {
-        error:
-          overlapError instanceof Error ? overlapError.message : POLYGON_OVERLAP_ERROR,
-      }
+    if (aoiHasOverlappingPolygons(normalized.geometries as AoiGeometry[])) {
+      console.warn('[DD_AOI_OVERLAP] staging AOI with overlapping polygons (dissolve on run)')
     }
 
     let storage: SupabaseClient

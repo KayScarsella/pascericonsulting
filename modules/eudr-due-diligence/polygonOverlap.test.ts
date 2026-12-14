@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  POLYGON_OVERLAP_AUTO_UNION_NOTE,
   POLYGON_OVERLAP_ERROR,
   aoiHasOverlappingPolygons,
   assertNoOverlappingPolygons,
@@ -70,4 +71,10 @@ test('solo Point/MultiPoint: nessun controllo overlap', () => {
     { type: 'MultiPoint', coordinates: [[1, 2], [3, 4]] },
   ]
   assert.equal(aoiHasOverlappingPolygons(points), false)
+})
+
+test('PAS-18 soft-warn copy menziona unione automatica', () => {
+  assert.match(POLYGON_OVERLAP_ERROR, /SOVRAPPOSIZIONE POLIGONI/i)
+  assert.match(POLYGON_OVERLAP_ERROR, /unione automatica/i)
+  assert.match(POLYGON_OVERLAP_AUTO_UNION_NOTE, /doppio conteggio/i)
 })
