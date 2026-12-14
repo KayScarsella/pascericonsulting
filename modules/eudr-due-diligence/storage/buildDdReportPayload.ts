@@ -11,11 +11,20 @@ import { buildDdReplicatePayload } from './ddReplicatePayload'
 
 export const DD_REPORT_VERSION = 2
 
+/** Why the AOI map PNG is missing or present — drives PDF copy (no EE wait on export). */
+export type SnapshotSkipReason =
+  | 's2_bbox_skipped'
+  | 'render_failed'
+  | 'persist_failed'
+  | 'ok'
+
 export type DdReportPayload = Omit<ReturnType<typeof buildDdReplicatePayload>, 'v'> & {
   v: typeof DD_REPORT_VERSION
   /** Path in bucket for map PNG after client upload (same folder) */
   snapshot_storage_filename: string
   has_snapshot: boolean
+  /** Distinguishes intentional S2 skip vs render/persist failure vs success */
+  snapshot_skip_reason?: SnapshotSkipReason
   /** Ordered blocks to print in PDF — same info as website */
   ui_blocks: { heading?: string; body: string }[]
   methodology_bullets: string[]
@@ -42,7 +51,7 @@ export function buildDdReportPayload(
   meta: RunMetadata,
   ddSnapshot: DdLastRunSnapshot,
   dualClassMode: boolean,
-  snapshot?: { hasSnapshot: boolean }
+  snapshot?: { hasSnapshot: boolean; snapshotSkipReason?: SnapshotSkipReason }
 ): DdReportPayload {
   const base = buildDdReplicatePayload({
     runId: meta.run_id,
@@ -113,6 +122,9 @@ export function buildDdReportPayload(
     v: DD_REPORT_VERSION,
     snapshot_storage_filename: 'aoi_map_render.png',
     has_snapshot: snapshot?.hasSnapshot ?? false,
+    ...(snapshot?.snapshotSkipReason
+      ? { snapshot_skip_reason: snapshot.snapshotSkipReason }
+      : {}),
     ui_blocks,
     methodology_bullets: METHODOLOGY_BULLETS,
     gate_triggers_non_accettabile: ddSnapshot.triggers_non_accettabile,

@@ -80,10 +80,17 @@ export interface DdPdfPayload {
   sources_limits: string
   has_snapshot?: boolean
   snapshot_storage_filename?: string
+  /**
+   * From dd_report.json — why map PNG is missing/present.
+   * Used for PDF copy only; export never waits on Earth Engine.
+   */
+  snapshot_skip_reason?: 's2_bbox_skipped' | 'render_failed' | 'persist_failed' | 'ok'
   /** Impostato lato server; in handleClick si scarica e si passa come data URL */
   dd_snapshot_signed_url?: string
   /** Impostato in handleClick prima di buildPdf */
   dd_snapshot_image_data_url?: string
+  /** Set in handleClick when signed URL was present but fetch/read failed */
+  dd_snapshot_fetch_failed?: boolean
   ui_blocks?: { heading?: string; body: string }[]
   methodology_bullets?: string[]
   gate_triggers_non_accettabile?: boolean
@@ -783,13 +790,15 @@ async function buildPdf(
     } else {
       doc.setFontSize(8)
       doc.setTextColor(80, 80, 80)
-      doc.text(
-        'Vista mappa non disponibile (snapshot non ancora generato o errore Earth Engine). Rilanciare l\'analisi AOI e riesportare il PDF. I dati numerici e l\'istogramma sotto restano validi.',
-        margin,
-        y
-      )
+      const mapMissingText = ddPdfPayload.dd_snapshot_fetch_failed
+        ? 'Impossibile scaricare lo snapshot (rete/URL). Riprova export.'
+        : ddPdfPayload.snapshot_skip_reason === 's2_bbox_skipped'
+          ? 'Mappa raster non generata (AOI troppo estesa per Sentinel-2). KPI e istogramma restano validi.'
+          : 'Snapshot mappa non disponibile. I dati numerici restano validi.'
+      const mapMissingLines = doc.splitTextToSize(mapMissingText, pageW - 2 * margin)
+      doc.text(mapMissingLines, margin, y)
       doc.setTextColor(0, 0, 0)
-      y += 10
+      y += Math.max(10, mapMissingLines.length * 4 + 4)
     }
     // Legend (compact)
     if (y > 265) {
@@ -1001,27 +1010,32 @@ export function ExportAnalysisPdfButton(props: ExportAnalysisPdfProps) {
       const logoResult = await fetchLogoAsDataUrl()
       let propsForPdf = props
       if (props.ddPdfPayload?.dd_snapshot_signed_url) {
+        let imageDataUrl: string | null = null
+        let fetchFailed = false
         try {
           const r = await fetch(props.ddPdfPayload.dd_snapshot_signed_url)
           if (r.ok) {
             const blob = await r.blob()
-            const dataUrl = await new Promise<string | null>((resolve) => {
+            imageDataUrl = await new Promise<string | null>((resolve) => {
               const fr = new FileReader()
               fr.onload = () => resolve((fr.result as string) || null)
               fr.onerror = () => resolve(null)
               fr.readAsDataURL(blob)
             })
-            if (dataUrl)
-              propsForPdf = {
-                ...props,
-                ddPdfPayload: {
-                  ...props.ddPdfPayload,
-                  dd_snapshot_image_data_url: dataUrl,
-                },
-              }
+            if (!imageDataUrl) fetchFailed = true
+          } else {
+            fetchFailed = true
           }
         } catch {
-          /* ignore */
+          fetchFailed = true
+        }
+        propsForPdf = {
+          ...props,
+          ddPdfPayload: {
+            ...props.ddPdfPayload,
+            ...(imageDataUrl ? { dd_snapshot_image_data_url: imageDataUrl } : {}),
+            ...(fetchFailed ? { dd_snapshot_fetch_failed: true } : {}),
+          },
         }
       }
       const doc = await buildPdf(propsForPdf, logoResult)
