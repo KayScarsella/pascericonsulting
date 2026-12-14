@@ -48,3 +48,18 @@ test('Point/MultiPoint passano invariati', () => {
   ]
   assert.deepEqual(dissolveOverlappingAoiPolygons(points), points)
 })
+
+test('solo-poligoni overlap: unione evita doppio conteggio area (path EE)', () => {
+  const a = square(0, 0, 1)
+  const b = square(0.25, 0.25, 1)
+  const rawSum = geomArea(a) + geomArea(b)
+  const dissolved = dissolveOverlappingAoiPolygons([a, b])
+  assert.equal(dissolved.length, 1)
+  const unionArea = geomArea(dissolved[0])
+  assert.ok(unionArea < rawSum - 1e-6, 'area unione deve essere < somma grezza')
+  assert.ok(unionArea > geomArea(a), 'unione deve includere entrambi i poligoni')
+  // Idempotente: secondo dissolve non cambia l'area (niente double-count a valle).
+  const again = dissolveOverlappingAoiPolygons(dissolved)
+  assert.equal(again.length, 1)
+  assert.ok(Math.abs(geomArea(again[0]) - unionArea) < 1e-6)
+})

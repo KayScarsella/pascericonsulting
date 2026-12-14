@@ -24,26 +24,26 @@ import { buildDdLastRunSnapshot } from '@/features/eudr-due-diligence/aoiRiskGat
 import { resolveGeospatialOutcome } from '@/features/eudr-due-diligence/geospatialOutcome'
 import { GeospatialOutcomeBanner } from '@/features/eudr-due-diligence/GeospatialOutcomeBanner'
 import {
+  POLYGON_OVERLAP_AUTO_UNION_NOTE,
   POLYGON_OVERLAP_ERROR,
-  assertNoOverlappingPolygons,
+  aoiHasOverlappingPolygons,
 } from '@/features/eudr-due-diligence/polygonOverlap'
+import { AOI_UPLOAD_MAX_BYTES, AOI_UPLOAD_MAX_MB } from '@/features/eudr-due-diligence/constants/aoi-upload'
 
-/** PAS-18 core message + recovery so overlap is not a dead-end UI. */
-const POLYGON_OVERLAP_RECOVERY =
-  'Correggi il GeoJSON (rimuovi le sovrapposizioni tra poligoni) e carica di nuovo il file, oppure incolla un AOI corretto. I punti restano ammessi: i buffer sovrapposti vengono uniti automaticamente in analisi.'
+/** Soft-warn PAS-18 + nota unione automatica (analisi prosegue). */
+function polygonOverlapSoftWarnMessage(): string {
+  return `${POLYGON_OVERLAP_ERROR}. ${POLYGON_OVERLAP_AUTO_UNION_NOTE}`
+}
 
-function withOverlapRecovery(message: string): string {
+function withOverlapSoftNote(message: string): string {
   if (message !== POLYGON_OVERLAP_ERROR && !message.startsWith(`${POLYGON_OVERLAP_ERROR}.`)) {
     return message
   }
-  if (message.includes(POLYGON_OVERLAP_RECOVERY)) return message
-  return `${POLYGON_OVERLAP_ERROR}. ${POLYGON_OVERLAP_RECOVERY}`
+  if (message.includes(POLYGON_OVERLAP_AUTO_UNION_NOTE)) return message
+  return polygonOverlapSoftWarnMessage()
 }
 
 function formatAoiParseError(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message === POLYGON_OVERLAP_ERROR) {
-    return withOverlapRecovery(err.message)
-  }
   if (err instanceof Error && err.message.trim()) return err.message
   return fallback
 }
@@ -59,7 +59,6 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import {
-  USER_UPLOADS_MAX_FILE_SIZE,
   buildEudrDueDiligenceAoiUploadPath,
   uploadToUserUploadsBucket,
 } from '@core/user-uploads-client'
@@ -176,6 +175,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
   const [loading, setLoading] = useState(false)
   const [metadata, setMetadata] = useState<RunMetadata | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
   const [mapUrl, setMapUrl] = useState<string | null>(null)
   const [lossTilesUrlTemplate, setLossTilesUrlTemplate] = useState<string | null>(null)
   const [lossAttribution, setLossAttribution] = useState<string | undefined>(undefined)
@@ -208,7 +208,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         pendingAoiHasPoint && parsedArea != null && Number.isFinite(parsedArea) ? parsedArea : null
       const res = await runDueDiligenceAoiAnalysis(sessionId, aoi, cuttingIso, pointBufferArea)
       if (res.error && !res.metadata) {
-        setError(withOverlapRecovery(res.error))
+        setError(withOverlapSoftNote(res.error))
         return
       }
       if (res.metadata?.status === 'completed' && res.metadata.artifact_paths?.aoi_geojson) {
@@ -242,7 +242,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       } else {
         setSentinel2Years([])
       }
-      if (res.error) setError(withOverlapRecovery(res.error))
+      if (res.error) setError(withOverlapSoftNote(res.error))
     } finally {
       setLoading(false)
     }
@@ -264,7 +264,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
 
       const res = await runDueDiligenceAoiAnalysisFromStorage(sessionId, storagePath, cuttingIso, pointBufferArea)
       if (res.error && !res.metadata) {
-        setError(withOverlapRecovery(res.error))
+        setError(withOverlapSoftNote(res.error))
         return
       }
       if (res.metadata?.status === 'completed' && res.metadata.artifact_paths?.aoi_geojson) {
@@ -295,7 +295,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       } else {
         setSentinel2Years([])
       }
-      if (res.error) setError(withOverlapRecovery(res.error))
+      if (res.error) setError(withOverlapSoftNote(res.error))
     } finally {
       setLoading(false)
     }
@@ -308,15 +308,16 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
     e.target.value = ''
 
     setError(null)
+    setWarning(null)
     if (!normalizeCuttingDateIso(cuttingDate)) {
       setError("Inserire prima l'anno di taglio (obbligatorio, es. 2021), poi caricare di nuovo il file.")
       return
     }
 
     const totalSize = files.reduce((sum, f) => sum + f.size, 0)
-    if (totalSize > USER_UPLOADS_MAX_FILE_SIZE) {
+    if (totalSize > AOI_UPLOAD_MAX_BYTES) {
       setError(
-        `File troppo grandi (totale): massimo ${Math.round(USER_UPLOADS_MAX_FILE_SIZE / 1024 / 1024)}MB. ` +
+        `File troppo grandi (totale): massimo ${AOI_UPLOAD_MAX_MB}MB. ` +
           'Semplifica i GeoJSON (meno vertici) o esporta geometrie più leggere.'
       )
       return
@@ -337,7 +338,9 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
 
       const merged = mergeGeoJsonFiles(parsed)
       const light = simplifyUploadedFeatureCollection(merged)
-      assertNoOverlappingPolygons(light.features.map((f) => f.geometry))
+      if (aoiHasOverlappingPolygons(light.features.map((f) => f.geometry))) {
+        setWarning(polygonOverlapSoftWarnMessage())
+      }
 
       const uploadName =
         files.length === 1 ? files[0].name : `aoi-merged-${files.length}-files.geojson`
@@ -357,6 +360,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       setPendingAoiStoragePath(null)
       setPendingAoi(null)
       setPendingAoiHasPoint(false)
+      setWarning(null)
       setError(
         formatAoiParseError(
           err,
@@ -370,6 +374,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
 
   function runFromTextarea() {
     setError(null)
+    setWarning(null)
     if (!normalizeCuttingDateIso(cuttingDate)) {
       setError("Inserire l'anno di taglio (obbligatorio, es. 2021).")
       return
@@ -383,7 +388,9 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         return
       }
       const light = simplifiedFeatureCollection(normalized.geometries)
-      assertNoOverlappingPolygons(light.features.map((f) => f.geometry))
+      if (aoiHasOverlappingPolygons(light.features.map((f) => f.geometry))) {
+        setWarning(polygonOverlapSoftWarnMessage())
+      }
       setPendingUploadFile(null)
       setPendingAoiStoragePath(null)
       setPendingAoi(light)
@@ -395,6 +402,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       setPendingAoiStoragePath(null)
       setPendingAoi(null)
       setPendingAoiHasPoint(false)
+      setWarning(null)
       setError(
         formatAoiParseError(err, 'JSON non valido. Usa il file oppure incolla GeoJSON valido.')
       )
@@ -492,6 +500,11 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                 <p className="text-amber-800">
                   Un eventuale risultato precedente per questa sessione verrà sostituito (artifact su storage aggiornati).
                 </p>
+                {warning && (
+                  <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+                    {warning}
+                  </p>
+                )}
                 {pendingAoiHasPoint && (
                   <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
                     <label className="block text-xs font-medium text-amber-900 mb-1">
@@ -591,8 +604,8 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
             Puoi selezionare più file GeoJSON: vengono uniti in un&apos;unica Area di Interesse e analizzati
             in una sola esecuzione. L&apos;upload su storage avviene solo all&apos;avvio dell&apos;analisi;
             ogni nuova analisi sostituisce file e risultati precedenti per questa sessione.
-            Poligoni con area in comune non sono ammessi (correggi e ricarica); i punti con buffer
-            sovrapposti vengono uniti in analisi.
+            Poligoni con area in comune: avviso e unione automatica in analisi (niente doppio
+            conteggio); stesso trattamento per i buffer dei punti. Max {AOI_UPLOAD_MAX_MB}MB totali.
           </p>
         </div>
 
@@ -619,6 +632,11 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
           </button>
         </div>
 
+        {warning && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {warning}
+          </div>
+        )}
         {error && (
           <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>
         )}

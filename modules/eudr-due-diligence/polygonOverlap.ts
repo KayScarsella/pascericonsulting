@@ -11,8 +11,16 @@ import { intersect } from '@turf/intersect'
 import type { Feature, Polygon } from 'geojson'
 import type { AoiGeometry } from './prepareAoiGeometry'
 
-/** Messaggio UI/errore richiesto (PAS-18) — testo esatto. */
-export const POLYGON_OVERLAP_ERROR = 'ERRORE SOVRAPPOSIZIONE POLIGONI AGGIORNARE FILE'
+/**
+ * Messaggio riconoscibile PAS-18 (soft-warn): l'analisi prosegue con dissolve automatico.
+ * Non è più un hard-block lato UI/server.
+ */
+export const POLYGON_OVERLAP_ERROR =
+  'ATTENZIONE SOVRAPPOSIZIONE POLIGONI: unione automatica in analisi'
+
+/** Nota UX: dissolve prima di EE evita doppio conteggio area/perdita. */
+export const POLYGON_OVERLAP_AUTO_UNION_NOTE =
+  'I poligoni con area in comune verranno uniti prima di Earth Engine (niente doppio conteggio di area e perdita). Opzionale: aggiorna il file se preferisci geometrie già separate.'
 
 /** Sotto questa soglia (m²) l'intersezione è rumore numerico o solo bordo. */
 const OVERLAP_AREA_EPS_M2 = 1e-3

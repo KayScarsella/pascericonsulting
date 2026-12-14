@@ -54,7 +54,7 @@ function tryUnion(a: PolyFeature, b: PolyFeature): PolyFeature | null {
 
 /**
  * Dissolve pairwise overlapping AOI polygons. Points/MultiPoints pass through unchanged.
- * Idempotent when nothing overlaps (poligoni upload già bloccati da assertNoOverlappingPolygons).
+ * Idempotent when nothing overlaps. Used for point buffers and for uploaded overlapping polygons.
  */
 export function dissolveOverlappingAoiPolygons(geometries: AoiGeometry[]): AoiGeometry[] {
   const points: AoiGeometry[] = []
