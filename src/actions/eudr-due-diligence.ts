@@ -36,6 +36,7 @@ import {
 } from '@/features/eudr-due-diligence/prepareAoiGeometry'
 import { aoiHasOverlappingPolygons } from '@/features/eudr-due-diligence/polygonOverlap'
 import { dissolveOverlappingAoiPolygons } from '@/features/eudr-due-diligence/dissolveAoiPolygons'
+import { aoiPreflightRejectMessage } from '@/features/eudr-due-diligence/aoiAnalysisPreflight'
 import {
   AOI_UPLOAD_MAX_BYTES,
   AOI_UPLOAD_MAX_MB,
@@ -306,6 +307,12 @@ async function runDueDiligenceWithNormalized(
         "Anno di taglio obbligatorio: inserire un anno valido (YYYY) prima di eseguire l'analisi.",
     }
   }
+  // Preflight: AOI troppo frammentata/sparsa → errore italiano chiaro, niente EE opaco.
+  const preflightError = aoiPreflightRejectMessage(normalized.geometries)
+  if (preflightError) {
+    return { error: preflightError }
+  }
+
   // Soft-warn: overlap non blocca; bufferedAnalysisGeometries dissolve prima di EE.
   if (aoiHasOverlappingPolygons(normalized.geometries as AoiGeometry[])) {
     console.warn('[DD_AOI_OVERLAP] dissolving overlapping polygons before EE assessment')

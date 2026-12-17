@@ -27,6 +27,11 @@ export const AOI_SIMPLIFY_TOLERANCE_DEG = AOI_SIMPLIFY_TOLERANCE_M / METERS_PER_
 export const AOI_COORD_DECIMALS = 6
 export const AOI_BATCH_MAX_FEATURES = 40
 export const AOI_BATCH_MAX_VERTICES = 8_000
+/**
+ * Tetto bbox per batch EE: particelle vicine insieme; evita reduceRegions/clip
+ * su AOI sparse da migliaia di km² (ordine file ≠ spaziale).
+ */
+export const AOI_BATCH_MAX_BBOX_KM2 = 1_000
 /** Sopra questa estensione la mediana Sentinel-2 sul rettangolo non è più un caricamento utile. */
 export const AOI_S2_MAX_BBOX_KM2 = 2_500
 
@@ -142,31 +147,6 @@ export function simplifyUploadedFeatureCollection(input: {
   return simplifiedFeatureCollection(geometries)
 }
 
-/**
- * Un batch nuovo quando si superano 40 feature o ~8.000 vertici.
- * Una singola geometria più grande resta da sola: non si può spezzare un anello.
- */
-export function batchAoiGeometries<T extends { coordinates: unknown }>(geometries: T[]): T[][] {
-  const batches: T[][] = []
-  let current: T[] = []
-  let vertices = 0
-  for (const geometry of geometries) {
-    const count = countVertices(geometry.coordinates)
-    const exceeds =
-      current.length > 0 &&
-      (current.length >= AOI_BATCH_MAX_FEATURES || vertices + count > AOI_BATCH_MAX_VERTICES)
-    if (exceeds) {
-      batches.push(current)
-      current = []
-      vertices = 0
-    }
-    current.push(geometry)
-    vertices += count
-  }
-  if (current.length > 0) batches.push(current)
-  return batches
-}
-
 function walkPositions(coordinates: unknown, visit: (x: number, y: number) => void): void {
   if (!Array.isArray(coordinates)) return
   if (typeof coordinates[0] === 'number' && typeof coordinates[1] === 'number') {
@@ -195,6 +175,61 @@ export function aoiBoundingBoxAreaKm2(geometries: Array<{ coordinates: unknown }
   const widthKm = (maxX - minX) * 111.32 * Math.cos(midLat)
   const heightKm = (maxY - minY) * 110.574
   return Math.abs(widthKm * heightKm)
+}
+
+function geometryCenterLonLat(coordinates: unknown): [number, number] {
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  walkPositions(coordinates, (x, y) => {
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
+  })
+  if (!Number.isFinite(minX)) return [0, 0]
+  return [(minX + maxX) / 2, (minY + maxY) / 2]
+}
+
+/**
+ * Batch spaziali: sort per lat/lon, poi pack con tetto su feature, vertici e bbox.
+ * Una singola geometria più grande resta da sola: non si può spezzare un anello.
+ */
+export function batchAoiGeometries<T extends { coordinates: unknown }>(geometries: T[]): T[][] {
+  if (geometries.length === 0) return []
+
+  const indexed = geometries.map((geometry, index) => ({
+    geometry,
+    index,
+    center: geometryCenterLonLat(geometry.coordinates),
+    vertices: countVertices(geometry.coordinates),
+  }))
+  indexed.sort((a, b) => {
+    if (a.center[1] !== b.center[1]) return a.center[1] - b.center[1]
+    if (a.center[0] !== b.center[0]) return a.center[0] - b.center[0]
+    return a.index - b.index
+  })
+
+  const batches: T[][] = []
+  let current: T[] = []
+  let vertices = 0
+  for (const item of indexed) {
+    const next = current.length === 0 ? [item.geometry] : [...current, item.geometry]
+    const exceedsCount = current.length >= AOI_BATCH_MAX_FEATURES
+    const exceedsVertices = current.length > 0 && vertices + item.vertices > AOI_BATCH_MAX_VERTICES
+    const exceedsBbox =
+      current.length > 0 && aoiBoundingBoxAreaKm2(next) > AOI_BATCH_MAX_BBOX_KM2
+    if (exceedsCount || exceedsVertices || exceedsBbox) {
+      batches.push(current)
+      current = []
+      vertices = 0
+    }
+    current.push(item.geometry)
+    vertices += item.vertices
+  }
+  if (current.length > 0) batches.push(current)
+  return batches
 }
 
 /**

@@ -28,6 +28,8 @@ import {
   POLYGON_OVERLAP_ERROR,
   aoiHasOverlappingPolygons,
 } from '@/features/eudr-due-diligence/polygonOverlap'
+import { aoiPreflightRejectMessage } from '@/features/eudr-due-diligence/aoiAnalysisPreflight'
+import { exactGeometryKey } from '@/features/eudr-due-diligence/dissolveAoiPolygons'
 import { AOI_UPLOAD_MAX_BYTES, AOI_UPLOAD_MAX_MB } from '@/features/eudr-due-diligence/constants/aoi-upload'
 
 /** Soft-warn PAS-18 + nota unione automatica (analisi prosegue). */
@@ -156,7 +158,26 @@ function mergeGeoJsonFiles(
   if (features.length === 0) {
     throw new Error('Nessuna geometria trovata nei file selezionati.')
   }
-  return { type: 'FeatureCollection', features }
+  // Dedupe geometrie byte-identiche (tipico: due estratti GIS sovrapposti).
+  const seen = new Set<string>()
+  const unique: Array<Record<string, unknown>> = []
+  for (const feature of features) {
+    const geometry = feature.geometry
+    if (!geometry || typeof geometry !== 'object') {
+      unique.push(feature)
+      continue
+    }
+    const g = geometry as { type: string; coordinates: unknown }
+    if (typeof g.type !== 'string' || !Array.isArray(g.coordinates)) {
+      unique.push(feature)
+      continue
+    }
+    const key = exactGeometryKey(g)
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(feature)
+  }
+  return { type: 'FeatureCollection', features: unique }
 }
 
 function readFileAsText(file: File): Promise<string> {
@@ -338,6 +359,11 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
 
       const merged = mergeGeoJsonFiles(parsed)
       const light = simplifyUploadedFeatureCollection(merged)
+      const preflightError = aoiPreflightRejectMessage(light.features.map((f) => f.geometry))
+      if (preflightError) {
+        setError(preflightError)
+        return
+      }
       if (aoiHasOverlappingPolygons(light.features.map((f) => f.geometry))) {
         setWarning(polygonOverlapSoftWarnMessage())
       }
@@ -388,6 +414,11 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         return
       }
       const light = simplifiedFeatureCollection(normalized.geometries)
+      const preflightError = aoiPreflightRejectMessage(light.features.map((f) => f.geometry))
+      if (preflightError) {
+        setError(preflightError)
+        return
+      }
       if (aoiHasOverlappingPolygons(light.features.map((f) => f.geometry))) {
         setWarning(polygonOverlapSoftWarnMessage())
       }

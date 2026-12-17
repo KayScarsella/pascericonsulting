@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  AOI_BATCH_MAX_BBOX_KM2,
   AOI_BATCH_MAX_FEATURES,
   AOI_BATCH_MAX_VERTICES,
   AOI_S2_MAX_BBOX_KM2,
@@ -69,4 +70,22 @@ test('il bbox di particelle sparse supera la soglia Sentinel-2, un lotto no', ()
   ]
   assert.ok(aoiBoundingBoxAreaKm2(scattered) > AOI_S2_MAX_BBOX_KM2)
   assert.ok(aoiBoundingBoxAreaKm2([square(-56, -33, 2)]) < AOI_S2_MAX_BBOX_KM2)
+})
+
+test('batch spaziali: particelle lontane non condividono lo stesso batch', () => {
+  const a = square(-72, -36, 2)
+  const b = square(-54, -34, 2)
+  assert.ok(aoiBoundingBoxAreaKm2([a, b]) > AOI_BATCH_MAX_BBOX_KM2)
+  const batches = batchAoiGeometries([a, b])
+  assert.equal(batches.length, 2)
+  assert.equal(batches[0].length, 1)
+  assert.equal(batches[1].length, 1)
+})
+
+test('batch spaziali: particelle vicine restano nello stesso batch sotto i tetti', () => {
+  const nearby = Array.from({ length: 10 }, (_, i) => square(-56 + i * 0.01, -33, 1))
+  const batches = batchAoiGeometries(nearby)
+  assert.equal(batches.length, 1)
+  assert.equal(batches[0].length, 10)
+  assert.ok(aoiBoundingBoxAreaKm2(batches[0]) <= AOI_BATCH_MAX_BBOX_KM2)
 })
