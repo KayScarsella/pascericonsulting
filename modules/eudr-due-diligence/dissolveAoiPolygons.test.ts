@@ -63,3 +63,28 @@ test('solo-poligoni overlap: unione evita doppio conteggio area (path EE)', () =
   assert.equal(again.length, 1)
   assert.ok(Math.abs(geomArea(again[0]) - unionArea) < 1e-6)
 })
+
+test('dedupe geometrie byte-identiche prima del dissolve', () => {
+  const a = square(0, 0, 1)
+  const clone = structuredClone(a)
+  const out = dissolveOverlappingAoiPolygons([a, clone, square(5, 5, 1)])
+  assert.equal(out.length, 2)
+})
+
+test('catena di overlap: componenti connesse → una sola geometria', () => {
+  const a = square(0, 0, 1)
+  const b = square(0.5, 0, 1)
+  const c = square(1.0, 0, 1)
+  const out = dissolveOverlappingAoiPolygons([a, b, c])
+  assert.equal(out.length, 1)
+  assert.ok(geomArea(out[0]) > geomArea(a) + geomArea(c) - 1e-3)
+})
+
+test('molti poligoni disgiunti restano separati e finiscono in tempo utile', () => {
+  const many = Array.from({ length: 200 }, (_, i) => square(i * 3, 0, 1))
+  const started = Date.now()
+  const out = dissolveOverlappingAoiPolygons(many)
+  const elapsed = Date.now() - started
+  assert.equal(out.length, 200)
+  assert.ok(elapsed < 5_000, `dissolve disgiunti troppo lento: ${elapsed}ms`)
+})
