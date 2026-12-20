@@ -16,6 +16,7 @@ import { parseGeoJsonText } from '@/features/eudr-due-diligence/parseGeoJsonText
 import {
   simplifiedFeatureCollection,
   simplifyUploadedFeatureCollection,
+  type AoiGeometry,
 } from '@/features/eudr-due-diligence/prepareAoiGeometry'
 import { normalizeAoiInput } from '@/features/eudr-due-diligence/server/earthengine/normalizeAoi'
 import { createClient } from '@infra/supabase/client'
@@ -46,7 +47,7 @@ function combineAoiWarnings(...parts: Array<string | null | undefined>): string 
 }
 
 function aoiUploadWarnings(
-  geometries: Array<{ type: string; coordinates: unknown }>
+  geometries: AoiGeometry[]
 ): { hardError: string | null; warning: string | null; scaleConfirmRequired: boolean } {
   const hardError = aoiPreflightRejectMessage(geometries)
   if (hardError) return { hardError, warning: null, scaleConfirmRequired: false }
