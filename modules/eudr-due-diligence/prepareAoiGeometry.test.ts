@@ -8,6 +8,8 @@ import {
   aoiBoundingBoxAreaKm2,
   batchAoiGeometries,
   countVertices,
+  inspectAoiBatchCaps,
+  simplifyAoiGeometries,
   simplifyUploadedFeatureCollection,
   type AoiGeometry,
 } from './prepareAoiGeometry'
@@ -88,4 +90,45 @@ test('batch spaziali: particelle vicine restano nello stesso batch sotto i tetti
   assert.equal(batches.length, 1)
   assert.equal(batches[0].length, 10)
   assert.ok(aoiBoundingBoxAreaKm2(batches[0]) <= AOI_BATCH_MAX_BBOX_KM2)
+})
+
+test('N è il numero di batch; un batch resta un solo pezzo', () => {
+  const one = Array.from({ length: 10 }, (_, i) => square(-56 + i * 0.01, -33, 1))
+  assert.equal(inspectAoiBatchCaps(one).batchCount, 1)
+
+  const several = Array.from({ length: 100 }, (_, i) => square(-56 + i * 0.01, -33, 1))
+  const batches = batchAoiGeometries(several)
+  assert.equal(inspectAoiBatchCaps(several).batchCount, batches.length)
+  assert.ok(batches.length > 1)
+})
+
+test('dopo simplify, un file oltre 400 feature resta spezzato nei tetti di batch', () => {
+  const many = Array.from({ length: 401 }, (_, i) => square(-71.5 + (i % 20) * 0.001, -35.5 + Math.floor(i / 20) * 0.001, 2))
+  const simplified = simplifyAoiGeometries(many)
+  const inspection = inspectAoiBatchCaps(simplified)
+  const batches = batchAoiGeometries(simplified)
+  assert.equal(inspection.batchCount, batches.length)
+  assert.ok(inspection.batchCount > 1)
+  assert.deepEqual(inspection.oversizeSingleIndexes, [])
+  for (const batch of batches) {
+    assert.ok(batch.length <= AOI_BATCH_MAX_FEATURES)
+    const vertices = batch.reduce((n, geometry) => n + countVertices(geometry.coordinates), 0)
+    if (batch.length > 1) {
+      assert.ok(vertices <= AOI_BATCH_MAX_VERTICES)
+      assert.ok(aoiBoundingBoxAreaKm2(batch) <= AOI_BATCH_MAX_BBOX_KM2)
+    }
+  }
+})
+
+test('dopo simplify, bbox oltre 2500 km²: assessment a più batch, Sentinel-2 resta spento', () => {
+  const scattered = [square(-70.0, -23.0, 2), square(-72.0, -40.0, 2)]
+  const simplified = simplifyAoiGeometries(scattered)
+  assert.ok(aoiBoundingBoxAreaKm2(simplified) > AOI_S2_MAX_BBOX_KM2)
+  const inspection = inspectAoiBatchCaps(simplified)
+  assert.ok(inspection.batchCount >= 2)
+  for (const batch of batchAoiGeometries(simplified)) {
+    if (batch.length > 1) {
+      assert.ok(aoiBoundingBoxAreaKm2(batch) <= AOI_BATCH_MAX_BBOX_KM2)
+    }
+  }
 })

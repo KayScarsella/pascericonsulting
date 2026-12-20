@@ -21,6 +21,7 @@ import { getHansenLossTilesForAoi } from '@/features/eudr-due-diligence/server/e
 import { getJrcForest2020TilesForAoi } from '@/features/eudr-due-diligence/server/earthengine/getJrcForest2020Tiles'
 import { getSentinel2YearCompositeTilesForAoi } from '@/features/eudr-due-diligence/server/earthengine/getSentinel2YearCompositeTiles'
 import { ensureEarthEngineInitialized, isEarthEngineConfigured } from '@/features/eudr-due-diligence/server/earthengine/initialize'
+import { withEarthEngineSlot } from '@/features/eudr-due-diligence/server/earthengine/slotLedger'
 import type { RunMetadata } from '@/features/eudr-due-diligence/types/due-diligence-run'
 import { normalizeAoiInput } from '@/features/eudr-due-diligence/server/earthengine/normalizeAoi'
 import { parseGeoJsonText } from '@/features/eudr-due-diligence/parseGeoJsonText'
@@ -80,17 +81,21 @@ function getEe(): EeModule {
 }
 
 function getThumbUrlPromise(image: unknown, params: Record<string, unknown>): Promise<string> {
-  return new Promise((resolve, reject) => {
-    try {
-      getEe().Image(image).getThumbURL(params, (url: string | null, error?: Error) => {
-        if (error) reject(error)
-        else if (!url) reject(new Error('Earth Engine getThumbURL returned empty url'))
-        else resolve(url)
+  return withEarthEngineSlot(
+    'map',
+    () =>
+      new Promise((resolve, reject) => {
+        try {
+          getEe().Image(image).getThumbURL(params, (url: string | null, error?: Error) => {
+            if (error) reject(error)
+            else if (!url) reject(new Error('Earth Engine getThumbURL returned empty url'))
+            else resolve(url)
+          })
+        } catch (e) {
+          reject(e)
+        }
       })
-    } catch (e) {
-      reject(e)
-    }
-  })
+  )
 }
 
 function isAnalysisLockStale(startedAt: unknown): boolean {

@@ -5,6 +5,7 @@
 
 import { ensureEarthEngineInitialized } from './initialize'
 import { getHansenLossLayerSpec } from './aoiMapLayerSpecs'
+import { withEarthEngineSlot } from './slotLedger'
 
 type EarthEngineMapClient = {
   Image: (image: unknown) => {
@@ -19,21 +20,25 @@ function getMapIdPromise(
   image: unknown,
   visParams: Record<string, unknown>
 ): Promise<{ urlFormat?: string }> {
-  return new Promise((resolve, reject) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const ee = require('@google/earthengine') as EarthEngineMapClient
-    ee.Image(image).getMapId(visParams, (mapId: { urlFormat?: string } | null, error?: Error) => {
-      if (error) {
-        reject(error)
-        return
-      }
-      if (!mapId?.urlFormat) {
-        reject(new Error('Earth Engine getMapId did not return urlFormat'))
-        return
-      }
-      resolve(mapId as { urlFormat: string })
-    })
-  })
+  return withEarthEngineSlot(
+    'map',
+    () =>
+      new Promise((resolve, reject) => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const ee = require('@google/earthengine') as EarthEngineMapClient
+        ee.Image(image).getMapId(visParams, (mapId: { urlFormat?: string } | null, error?: Error) => {
+          if (error) {
+            reject(error)
+            return
+          }
+          if (!mapId?.urlFormat) {
+            reject(new Error('Earth Engine getMapId did not return urlFormat'))
+            return
+          }
+          resolve(mapId as { urlFormat: string })
+        })
+      })
+  )
 }
 
 export { COLOR_POST_CUT, COLOR_POST_EU_ONLY, HANSEN_EUDR_MIN_BAND } from '../../constants/hansen-visual'

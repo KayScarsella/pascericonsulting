@@ -5,6 +5,7 @@
 
 import { ensureEarthEngineInitialized } from './initialize'
 import { buildSentinel2MedianRgbImage, SENTINEL2_TRUECOLOR_VIS } from './aoiMapLayerSpecs'
+import { withEarthEngineSlot } from './slotLedger'
 
 export type YearTileEntry = { year: number; tilesUrlTemplate: string }
 
@@ -12,15 +13,19 @@ function getMapIdPromise(
   image: unknown,
   visParams: Record<string, unknown>
 ): Promise<{ urlFormat: string }> {
-  return new Promise((resolve, reject) => {
-    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
-    const ee = require('@google/earthengine') as any
-    /* eslint-enable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
-    ee.Image(image).getMapId(visParams, (mapId: { urlFormat?: string } | null, error?: Error) => {
-      if (error || !mapId?.urlFormat) reject(error || new Error('getMapId failed'))
-      else resolve(mapId as { urlFormat: string })
-    })
-  })
+  return withEarthEngineSlot(
+    'map',
+    () =>
+      new Promise((resolve, reject) => {
+        /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
+        const ee = require('@google/earthengine') as any
+        /* eslint-enable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
+        ee.Image(image).getMapId(visParams, (mapId: { urlFormat?: string } | null, error?: Error) => {
+          if (error || !mapId?.urlFormat) reject(error || new Error('getMapId failed'))
+          else resolve(mapId as { urlFormat: string })
+        })
+      })
+  )
 }
 
 async function compositeForYear(aoiGeometry: unknown, year: number): Promise<YearTileEntry | null> {
