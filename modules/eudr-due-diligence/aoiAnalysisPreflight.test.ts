@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   AOI_PREFLIGHT_MAX_BBOX_KM2,
+  AOI_PREFLIGHT_MAX_DISSOLVE_PARTS,
   AOI_PREFLIGHT_MAX_FEATURES,
   AOI_PREFLIGHT_MULTI_COUNTRY_MESSAGE,
   aoiPreflightRejectMessage,
-  aoiScalePreflightMessage,
+  aoiScalePreflightWarning,
 } from './aoiAnalysisPreflight'
 import type { AoiGeometry } from './prepareAoiGeometry'
 
@@ -28,6 +29,7 @@ test('preflight ok per AOI compatta sotto soglia (un paese)', () => {
   // Centro Cile: un solo paese, bbox piccola
   const geometries = Array.from({ length: 10 }, (_, i) => square(-71.5 + i * 0.01, -35.5))
   assert.equal(aoiPreflightRejectMessage(geometries), null)
+  assert.equal(aoiScalePreflightWarning(geometries), null)
 })
 
 test('preflight multi-paese: messaggio un paese alla volta', () => {
@@ -39,26 +41,43 @@ test('preflight multi-paese: messaggio un paese alla volta', () => {
   assert.match(message!, /stesso paese\/stato/)
 })
 
-test('preflight scala: troppe particelle con messaggio paese/area compatta', () => {
+test('preflight scala: troppe particelle → avviso, non rifiuto', () => {
   const geometries = Array.from({ length: AOI_PREFLIGHT_MAX_FEATURES + 1 }, (_, i) =>
     square(-71.5 + (i % 20) * 0.001, -35.5 + Math.floor(i / 20) * 0.001)
   )
-  const message = aoiPreflightRejectMessage(geometries)
-  assert.ok(message)
-  assert.notEqual(message, AOI_PREFLIGHT_MULTI_COUNTRY_MESSAGE)
-  assert.match(message!, /un paese alla volta e su un'area compatta/)
-  assert.match(message!, /stesso paese\/stato/)
-  assert.match(message!, new RegExp(`${AOI_PREFLIGHT_MAX_FEATURES + 1} particelle`))
-  assert.ok(message!.startsWith(aoiScalePreflightMessage(1, 1).slice(0, 60)))
+  assert.equal(aoiPreflightRejectMessage(geometries), null)
+  const warning = aoiScalePreflightWarning(geometries)
+  assert.ok(warning)
+  assert.match(warning!, new RegExp(`${AOI_PREFLIGHT_MAX_FEATURES + 1} particelle`))
+  assert.match(warning!, new RegExp(`soglia ${AOI_PREFLIGHT_MAX_FEATURES}`))
+  assert.match(warning!, /5 minuti/)
+  assert.match(warning!, /possa fallire/)
+  assert.match(warning!, /Conferma per avviare comunque l'analisi/)
 })
 
-test('preflight scala: bbox sparsa sopra soglia', () => {
+test('preflight scala: troppe parti MultiPolygon → avviso, non rifiuto', () => {
+  const geometry: AoiGeometry = {
+    type: 'MultiPolygon',
+    coordinates: Array.from({ length: AOI_PREFLIGHT_MAX_DISSOLVE_PARTS + 1 }, (_, i) =>
+      square(-71.5 + (i % 20) * 0.001, -35.5 + Math.floor(i / 20) * 0.001).coordinates
+    ),
+  }
+  assert.equal(aoiPreflightRejectMessage([geometry]), null)
+  const warning = aoiScalePreflightWarning([geometry])
+  assert.ok(warning)
+  assert.match(warning!, new RegExp(`${AOI_PREFLIGHT_MAX_DISSOLVE_PARTS + 1} parti poligonali`))
+  assert.match(warning!, new RegExp(`soglia ${AOI_PREFLIGHT_MAX_DISSOLVE_PARTS}`))
+  assert.match(warning!, /5 minuti/)
+})
+
+test('preflight scala: bbox sparsa sopra soglia → avviso, non rifiuto', () => {
   // Due punti lontani ma entrambi in Cile (nord/sud) → un paese, bbox grande
   const geometries = [square(-70.0, -23.0), square(-72.0, -40.0)]
-  const message = aoiPreflightRejectMessage(geometries)
-  assert.ok(message)
-  assert.notEqual(message, AOI_PREFLIGHT_MULTI_COUNTRY_MESSAGE)
-  assert.match(message!, /bbox ~\d+ km²/)
-  assert.match(message!, /area compatta/)
+  assert.equal(aoiPreflightRejectMessage(geometries), null)
+  const warning = aoiScalePreflightWarning(geometries)
+  assert.ok(warning)
+  assert.match(warning!, /bbox ~\d+ km²/)
+  assert.match(warning!, new RegExp(`soglia ${AOI_PREFLIGHT_MAX_BBOX_KM2} km²`))
+  assert.match(warning!, /5 minuti/)
   assert.ok(AOI_PREFLIGHT_MAX_BBOX_KM2 > 0)
 })

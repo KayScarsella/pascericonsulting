@@ -16,6 +16,7 @@ import { parseGeoJsonText } from '@/features/eudr-due-diligence/parseGeoJsonText
 import {
   simplifiedFeatureCollection,
   simplifyUploadedFeatureCollection,
+  type AoiGeometry,
 } from '@/features/eudr-due-diligence/prepareAoiGeometry'
 import { normalizeAoiInput } from '@/features/eudr-due-diligence/server/earthengine/normalizeAoi'
 import { createClient } from '@infra/supabase/client'
@@ -28,13 +29,35 @@ import {
   POLYGON_OVERLAP_ERROR,
   aoiHasOverlappingPolygons,
 } from '@/features/eudr-due-diligence/polygonOverlap'
-import { aoiPreflightRejectMessage } from '@/features/eudr-due-diligence/aoiAnalysisPreflight'
+import {
+  aoiPreflightRejectMessage,
+  aoiScalePreflightWarning,
+} from '@/features/eudr-due-diligence/aoiAnalysisPreflight'
 import { exactGeometryKey } from '@/features/eudr-due-diligence/dissolveAoiPolygons'
 import { AOI_UPLOAD_MAX_BYTES, AOI_UPLOAD_MAX_MB } from '@/features/eudr-due-diligence/constants/aoi-upload'
 
 /** Soft-warn PAS-18 + nota unione automatica (analisi prosegue). */
 function polygonOverlapSoftWarnMessage(): string {
   return `${POLYGON_OVERLAP_ERROR}. ${POLYGON_OVERLAP_AUTO_UNION_NOTE}`
+}
+
+function combineAoiWarnings(...parts: Array<string | null | undefined>): string | null {
+  const text = parts.filter((part): part is string => Boolean(part && part.trim())).join(' ')
+  return text || null
+}
+
+function aoiUploadWarnings(
+  geometries: AoiGeometry[]
+): { hardError: string | null; warning: string | null; scaleConfirmRequired: boolean } {
+  const hardError = aoiPreflightRejectMessage(geometries)
+  if (hardError) return { hardError, warning: null, scaleConfirmRequired: false }
+  const scaleWarning = aoiScalePreflightWarning(geometries)
+  const overlapWarning = aoiHasOverlappingPolygons(geometries) ? polygonOverlapSoftWarnMessage() : null
+  return {
+    hardError: null,
+    warning: combineAoiWarnings(scaleWarning, overlapWarning),
+    scaleConfirmRequired: Boolean(scaleWarning),
+  }
 }
 
 function withOverlapSoftNote(message: string): string {
@@ -207,6 +230,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
   const [sentinel2Years, setSentinel2Years] = useState<Array<{ year: number; tilesUrlTemplate: string }>>([])
   const [sentinel2Attribution, setSentinel2Attribution] = useState<string | undefined>(undefined)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [scaleConfirmRequired, setScaleConfirmRequired] = useState(false)
   const [pendingAoi, setPendingAoi] = useState<unknown>(null)
   const [pendingAoiStoragePath, setPendingAoiStoragePath] = useState<string | null>(null)
   const [pendingUploadFile, setPendingUploadFile] = useState<File | null>(null)
@@ -359,14 +383,12 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
 
       const merged = mergeGeoJsonFiles(parsed)
       const light = simplifyUploadedFeatureCollection(merged)
-      const preflightError = aoiPreflightRejectMessage(light.features.map((f) => f.geometry))
-      if (preflightError) {
-        setError(preflightError)
+      const preflight = aoiUploadWarnings(light.features.map((f) => f.geometry))
+      if (preflight.hardError) {
+        setError(preflight.hardError)
         return
       }
-      if (aoiHasOverlappingPolygons(light.features.map((f) => f.geometry))) {
-        setWarning(polygonOverlapSoftWarnMessage())
-      }
+      setWarning(preflight.warning)
 
       const uploadName =
         files.length === 1 ? files[0].name : `aoi-merged-${files.length}-files.geojson`
@@ -379,9 +401,11 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       setPendingAoiStoragePath(null)
       setPendingAoi(null)
       setPendingAoiHasPoint(hasPointLikeGeometry(light))
+      setScaleConfirmRequired(preflight.scaleConfirmRequired)
       setConfirmOpen(true)
     } catch (err) {
       setConfirmOpen(false)
+      setScaleConfirmRequired(false)
       setPendingUploadFile(null)
       setPendingAoiStoragePath(null)
       setPendingAoi(null)
@@ -414,21 +438,21 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         return
       }
       const light = simplifiedFeatureCollection(normalized.geometries)
-      const preflightError = aoiPreflightRejectMessage(light.features.map((f) => f.geometry))
-      if (preflightError) {
-        setError(preflightError)
+      const preflight = aoiUploadWarnings(light.features.map((f) => f.geometry))
+      if (preflight.hardError) {
+        setError(preflight.hardError)
         return
       }
-      if (aoiHasOverlappingPolygons(light.features.map((f) => f.geometry))) {
-        setWarning(polygonOverlapSoftWarnMessage())
-      }
+      setWarning(preflight.warning)
       setPendingUploadFile(null)
       setPendingAoiStoragePath(null)
       setPendingAoi(light)
       setPendingAoiHasPoint(hasPointLikeGeometry(light))
+      setScaleConfirmRequired(preflight.scaleConfirmRequired)
       setConfirmOpen(true)
     } catch (err) {
       setConfirmOpen(false)
+      setScaleConfirmRequired(false)
       setPendingUploadFile(null)
       setPendingAoiStoragePath(null)
       setPendingAoi(null)
@@ -449,6 +473,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
       }
     }
     setConfirmOpen(false)
+    setScaleConfirmRequired(false)
 
     try {
       if (pendingUploadFile) {
@@ -515,16 +540,29 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
         </div>
       )}
 
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          setConfirmOpen(open)
+          if (!open) setScaleConfirmRequired(false)
+        }}
+      >
         <DialogContent showCloseButton={!loading} className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Confermare analisi AOI?</DialogTitle>
+            <DialogTitle>
+              {scaleConfirmRequired ? 'Confermare analisi AOI oltre i limiti di scala?' : 'Confermare analisi AOI?'}
+            </DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-2 text-left text-sm text-muted-foreground">
                 <p>
                   Verrà eseguita l&apos;analisi JRC foresta 2020 ∩ Hansen. Senza il risultato JRC l&apos;analisi
                   non viene salvata. È un processo pesante: <strong>non rilanciare</strong> più volte di seguito.
                 </p>
+                {scaleConfirmRequired && (
+                  <p className="text-amber-900">
+                    Senza questa conferma l&apos;analisi non parte.
+                  </p>
+                )}
                 <p>
                   Anno di taglio selezionato: <strong className="text-foreground">{cuttingDate || '—'}</strong>
                 </p>
@@ -560,7 +598,14 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setConfirmOpen(false)
+                setScaleConfirmRequired(false)
+              }}
+            >
               Annulla
             </Button>
             <Button
@@ -575,7 +620,7 @@ export function EmbeddedDueDiligenceBlock({ sessionId }: Props) {
                     Number(pointBufferAreaHa) > MAX_POINT_BUFFER_HA))
               }
             >
-              Avvia analisi
+              {scaleConfirmRequired ? 'Conferma e avvia analisi' : 'Avvia analisi'}
             </Button>
           </DialogFooter>
         </DialogContent>

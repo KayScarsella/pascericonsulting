@@ -1,5 +1,5 @@
 /**
- * Preflight prima di Earth Engine: un paese alla volta + area compatta.
+ * Preflight prima di Earth Engine: un paese alla volta; scala/compattezza come avviso.
  * Messaggi italiani chiari (niente timeout / «risposta inaspettata»).
  */
 
@@ -10,10 +10,10 @@ import {
   type AoiGeometry,
 } from './prepareAoiGeometry'
 
-/** Sopra questa soglia dissolve/batch EE non sono più affidabili nel budget route. */
+/** Sopra questa soglia dissolve/batch EE possono uscire dal budget route. */
 export const AOI_PREFLIGHT_MAX_FEATURES = 400
 
-/** Stessa soglia della mediana S2: bbox più ampio = AOI troppo sparsa per un’analisi compatta. */
+/** Stessa soglia della mediana S2: bbox più ampio = AOI sparsa rispetto al guardrail app. */
 export const AOI_PREFLIGHT_MAX_BBOX_KM2 = AOI_S2_MAX_BBOX_KM2
 
 /**
@@ -28,6 +28,12 @@ export const AOI_PREFLIGHT_MULTI_COUNTRY_MESSAGE =
   "L'AOI interseca più paesi: modifica il GeoJSON in modo che tutte le geometrie restino " +
   "entro lo stesso paese/stato, poi ricarica."
 
+export type AoiScaleMeasures = {
+  featureCount: number
+  parts: number
+  bboxKm2: number
+}
+
 function countPolygonalParts(geometries: AoiGeometry[]): number {
   let n = 0
   for (const geometry of geometries) {
@@ -37,20 +43,64 @@ function countPolygonalParts(geometries: AoiGeometry[]): number {
   return n
 }
 
-/** Messaggio scala/compattezza (stesso paese, area troppo estesa o frammentata). */
-export function aoiScalePreflightMessage(
-  featureCount: number,
-  bboxKm2: number
-): string {
-  const bboxRounded = Math.round(bboxKm2)
+export function measureAoiScale(
+  geometries: Array<{ type: string; coordinates: unknown }>
+): AoiScaleMeasures {
+  return {
+    featureCount: geometries.length,
+    parts: countPolygonalParts(geometries as AoiGeometry[]),
+    bboxKm2: aoiBoundingBoxAreaKm2(geometries),
+  }
+}
+
+export function aoiScaleExceedsGuardrails(measures: AoiScaleMeasures): boolean {
   return (
-    `Le analisi di geolocalizzazione si possono eseguire solo su un paese alla volta e su un'area compatta. ` +
-    `Questa AOI è troppo estesa o frammentata (${featureCount} particelle, bbox ~${bboxRounded} km²): ` +
-    `modifica il file così che tutte le particelle restino entro lo stesso paese/stato in un sottoinsieme geografico più compatto, poi ricarica.`
+    measures.featureCount > AOI_PREFLIGHT_MAX_FEATURES ||
+    measures.parts > AOI_PREFLIGHT_MAX_DISSOLVE_PARTS ||
+    measures.bboxKm2 > AOI_PREFLIGHT_MAX_BBOX_KM2
   )
 }
 
-/** Messaggio rifiuto preflight, o null se l’AOI è nei limiti. */
+function formatExceededScaleProblems(measures: AoiScaleMeasures): string[] {
+  const problems: string[] = []
+  if (measures.featureCount > AOI_PREFLIGHT_MAX_FEATURES) {
+    problems.push(
+      `${measures.featureCount} particelle (soglia ${AOI_PREFLIGHT_MAX_FEATURES})`
+    )
+  }
+  if (measures.parts > AOI_PREFLIGHT_MAX_DISSOLVE_PARTS) {
+    problems.push(
+      `${measures.parts} parti poligonali (soglia ${AOI_PREFLIGHT_MAX_DISSOLVE_PARTS})`
+    )
+  }
+  if (measures.bboxKm2 > AOI_PREFLIGHT_MAX_BBOX_KM2) {
+    problems.push(
+      `bbox ~${Math.round(measures.bboxKm2)} km² (soglia ${AOI_PREFLIGHT_MAX_BBOX_KM2} km²)`
+    )
+  }
+  return problems
+}
+
+/** Avviso scala: l’analisi può partire solo dopo conferma esplicita. */
+export function aoiScalePreflightWarning(
+  geometries: Array<{ type: string; coordinates: unknown }>
+): string | null {
+  if (geometries.length === 0) return null
+  const measures = measureAoiScale(geometries)
+  if (!aoiScaleExceedsGuardrails(measures)) return null
+
+  const bboxRounded = Math.round(measures.bboxKm2)
+  const problems = formatExceededScaleProblems(measures)
+  return (
+    `Attenzione: questa AOI supera i limiti di scala dell'app — ${problems.join('; ')}. ` +
+    `Misure: ${measures.featureCount} particelle, ${measures.parts} parti poligonali, bbox ~${bboxRounded} km² ` +
+    `(soglie ${AOI_PREFLIGHT_MAX_FEATURES} particelle, ${AOI_PREFLIGHT_MAX_DISSOLVE_PARTS} parti, ${AOI_PREFLIGHT_MAX_BBOX_KM2} km²). ` +
+    `C'è il rischio che l'analisi superi i 5 minuti e possa fallire. ` +
+    `Conferma per avviare comunque l'analisi.`
+  )
+}
+
+/** Messaggio rifiuto preflight (blocchi reali), o null se l’AOI può proseguire. */
 export function aoiPreflightRejectMessage(
   geometries: Array<{ type: string; coordinates: unknown }>
 ): string | null {
@@ -60,15 +110,7 @@ export function aoiPreflightRejectMessage(
     return AOI_PREFLIGHT_MULTI_COUNTRY_MESSAGE
   }
 
-  const featureCount = geometries.length
-  const parts = countPolygonalParts(geometries as AoiGeometry[])
-  const bboxKm2 = aoiBoundingBoxAreaKm2(geometries)
-  const tooFragmented =
-    featureCount > AOI_PREFLIGHT_MAX_FEATURES || parts > AOI_PREFLIGHT_MAX_DISSOLVE_PARTS
-  const tooSparse = bboxKm2 > AOI_PREFLIGHT_MAX_BBOX_KM2
-
-  if (!tooFragmented && !tooSparse) return null
-  return aoiScalePreflightMessage(featureCount, bboxKm2)
+  return null
 }
 
 export function assertAoiAnalysisPreflight(
