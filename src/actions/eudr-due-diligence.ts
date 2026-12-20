@@ -36,7 +36,10 @@ import {
 } from '@/features/eudr-due-diligence/prepareAoiGeometry'
 import { aoiHasOverlappingPolygons } from '@/features/eudr-due-diligence/polygonOverlap'
 import { dissolveOverlappingAoiPolygons } from '@/features/eudr-due-diligence/dissolveAoiPolygons'
-import { aoiPreflightRejectMessage } from '@/features/eudr-due-diligence/aoiAnalysisPreflight'
+import {
+  aoiPreflightRejectMessage,
+  aoiScalePreflightWarning,
+} from '@/features/eudr-due-diligence/aoiAnalysisPreflight'
 import {
   AOI_UPLOAD_MAX_BYTES,
   AOI_UPLOAD_MAX_MB,
@@ -307,10 +310,14 @@ async function runDueDiligenceWithNormalized(
         "Anno di taglio obbligatorio: inserire un anno valido (YYYY) prima di eseguire l'analisi.",
     }
   }
-  // Preflight: AOI troppo frammentata/sparsa → errore italiano chiaro, niente EE opaco.
+  // Preflight: blocchi reali (es. multi-paese). La scala è avviso lato UI, non rifiuto.
   const preflightError = aoiPreflightRejectMessage(normalized.geometries)
   if (preflightError) {
     return { error: preflightError }
+  }
+  const scaleWarning = aoiScalePreflightWarning(normalized.geometries)
+  if (scaleWarning) {
+    console.warn('[DD_AOI_SCALE]', scaleWarning)
   }
 
   // Soft-warn: overlap non blocca; bufferedAnalysisGeometries dissolve prima di EE.
