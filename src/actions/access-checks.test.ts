@@ -199,6 +199,8 @@ function setup(options: Options = {}) {
     "@core/action-result": "core/action-result.ts",
     "@infra/supabase/timeout-fetch": "infra/supabase/timeout-fetch.ts",
     "@/actions/questions": "src/actions/questions.ts",
+    "@/actions/workflows/session-access": "src/actions/workflows/session-access.ts",
+    "@core/perf-debug": "core/perf-debug.ts",
   }
 
   const ddMocks: Record<string, unknown> = {

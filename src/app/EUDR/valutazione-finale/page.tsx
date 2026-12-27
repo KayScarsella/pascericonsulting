@@ -11,7 +11,7 @@ import Link from "next/link"
 import { EudrRouteSkeleton } from "@/components/eudr/EudrRouteSkeleton"
 
 import { SectionList } from "@/components/questions/SectionList"
-import { processEudrValutazione, finalizeEudrAnalisi } from "@/actions/workflows"
+import { processEudrValutazione, finalizeEudrAnalisi, saveAndFinalizeEudrAnalisi } from "@/actions/workflows"
 import { resolveEudrWorkflowState } from "@/lib/eudr-workflow-state"
 import { materializeEudrFinalPrefillForSession } from "@/actions/workflows/eudr-prefill"
 import type { SessionMetadata } from "@core/types/session"
@@ -197,6 +197,7 @@ async function ValutazioneFinaleBody({
         resolvedOptionsByQuestionId={resolvedOptionsByQuestionId}
         resolvedSupplierNames={resolvedSupplierNames}
         onCompleteAction={isAnalisiFinale ? finalizeEudrAnalisi : processEudrValutazione}
+        onSaveAndCompleteAction={isAnalisiFinale ? saveAndFinalizeEudrAnalisi : undefined}
       />
     </div>
   )

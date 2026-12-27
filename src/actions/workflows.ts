@@ -22,7 +22,14 @@ import {
   type DdLastRunSnapshot,
 } from "@/features/eudr-due-diligence/aoiRiskGate"
 import { resolveDdLastRun } from "@/features/eudr-due-diligence/storage/loadDdLastRunFromStorage"
-import { computeEudrDdsOutcome } from "@/lib/eudr-dds-inputs"
+import { computeEudrDdsOutcome, type EudrDdsResponseMaps } from "@/lib/eudr-dds-inputs"
+import { createPhaseTimer } from "@core/perf-debug"
+import {
+  removeResponsesBulk,
+  validateSessionAccessWithDetails,
+  writeResponsesBulk,
+  type BulkResponse,
+} from "@/actions/workflows/session-access"
 import { validateSessionAccess } from "@/actions/questions"
 import { completeSessionAsExempt, upsertUserResponses } from "@/actions/workflows/shared"
 import {
@@ -392,43 +399,76 @@ export async function finalizeTimberAnalisi(sessionId: string): Promise<{ redire
 }
 
 // ── EUDR: CONCLUSIONE ANALISI FINALE (calcolo rischio + metadata come timber) ─
+type AuthorizedFinalSession = Awaited<ReturnType<typeof validateSessionAccessWithDetails>>
+type PhaseTimer = ReturnType<typeof createPhaseTimer>
+
 export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirectUrl?: string, error?: string }> {
   const supabase = await createClient()
-
+  const timer = createPhaseTimer("/EUDR/valutazione-finale", "finalize")
   try {
-    const { sessionOwnerId } = await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
+    const access = await timer.measure("auth", () =>
+      validateSessionAccessWithDetails(supabase, EUDR_TOOL_ID, sessionId)
+    )
+    return await finalizeAuthorizedEudrAnalisi(supabase, sessionId, access, timer)
+  } catch {
+    return { error: "Errore durante la conclusione dell'analisi finale EUDR" }
+  } finally {
+    timer.finish()
+  }
+}
 
-    const { data: sessionRow } = await supabase
-      .from("assessment_sessions")
-      .select("parent_session_id, metadata, created_at")
-      .eq("id", sessionId)
-      .single()
+export async function saveAndFinalizeEudrAnalisi(
+  sessionId: string,
+  changes: { idsToDelete: string[]; responses: BulkResponse[] }
+): Promise<{ redirectUrl?: string; error?: string }> {
+  const timer = createPhaseTimer("/EUDR/valutazione-finale", "save-and-finalize")
+  try {
+    if (!changes || !Array.isArray(changes.idsToDelete) || !Array.isArray(changes.responses)) {
+      return { error: "Dati di salvataggio non validi" }
+    }
+    const supabase = await createClient()
+    let access: AuthorizedFinalSession
+    try {
+      access = await timer.measure("auth", () =>
+        validateSessionAccessWithDetails(supabase, EUDR_TOOL_ID, sessionId)
+      )
+    } catch {
+      return { error: "Errore durante la conclusione dell'analisi finale EUDR" }
+    }
+
+    const deleted = await timer.measure("delete", () =>
+      removeResponsesBulk(supabase, sessionId, changes.idsToDelete)
+    )
+    if (deleted.error) return { error: deleted.error }
+
+    const saved = await timer.measure("save", () =>
+      writeResponsesBulk(supabase, EUDR_TOOL_ID, sessionId, access.sessionOwnerId, changes.responses)
+    )
+    if (saved.error) return { error: saved.error }
+
+    return await finalizeAuthorizedEudrAnalisi(supabase, sessionId, access, timer)
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : "Errore nel salvataggio" }
+  } finally {
+    timer.finish()
+  }
+}
+
+async function finalizeAuthorizedEudrAnalisi(
+  supabase: SupabaseClient<Database>,
+  sessionId: string,
+  access: AuthorizedFinalSession,
+  timer: PhaseTimer
+): Promise<{ redirectUrl?: string; error?: string }> {
+  try {
+    const { sessionOwnerId, session: sessionRow } = access
 
     if (!sessionRow) {
       return { error: "Sessione EUDR non trovata" }
     }
 
-    await materializeEudrFinalPrefillForSession(supabase, sessionOwnerId, sessionId, "finalize", {
-      force: true,
-    })
-
-    const answersMap: Record<string, string | null> = {}
-    const { data: childResponses } = await supabase
-      .from("user_responses")
-      .select("question_id, answer_text")
-      .eq("session_id", sessionId)
-    childResponses?.forEach((r) => {
-      answersMap[r.question_id] = r.answer_text
-    })
-
-    const oldMeta = (sessionRow?.metadata as Record<string, unknown>) || {}
-    const existingExpiry =
-      typeof oldMeta.expiry_date === "string" ? oldMeta.expiry_date : null
-    let riskResult = calculateEudrRisk(answersMap, {
-      openedAt: sessionRow.created_at,
-      existingExpiry,
-    })
-    const [ddLastRun, aoiMitigated] = await Promise.all([
+    const oldMeta = (sessionRow.metadata as Record<string, unknown>) || {}
+    const dueDiligence = timer.measure("dueDiligence", () => Promise.all([
       resolveDdLastRun(
         supabase,
         sessionOwnerId,
@@ -436,7 +476,36 @@ export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirect
         oldMeta.dd_last_run as DdLastRunSnapshot | undefined
       ),
       isAoiGateMitigatedForSession(supabase, sessionId),
-    ])
+    ]))
+    // The prefill may fail before these reads are awaited.
+    void dueDiligence.catch(() => {})
+
+    const prefill = await timer.measure("prefill", () =>
+      materializeEudrFinalPrefillForSession(supabase, sessionOwnerId, sessionId, "finalize", {
+        force: true,
+        session: sessionRow,
+        returnResponses: true,
+      })
+    )
+
+    const answersMap: Record<string, string | null> = {}
+    const childResponses = prefill.childResponses ?? (
+      await supabase
+        .from("user_responses")
+        .select("question_id, answer_text")
+        .eq("session_id", sessionId)
+    ).data
+    childResponses?.forEach((r) => {
+      answersMap[r.question_id] = r.answer_text
+    })
+
+    const existingExpiry =
+      typeof oldMeta.expiry_date === "string" ? oldMeta.expiry_date : null
+    let riskResult = calculateEudrRisk(answersMap, {
+      openedAt: sessionRow.created_at,
+      existingExpiry,
+    })
+    const [ddLastRun, aoiMitigated] = await timer.measure("dueDiligenceWait", () => dueDiligence)
     riskResult = applyAoiGateToEudrRiskResult(riskResult, ddLastRun, {
       mitigated: aoiMitigated,
     })
@@ -450,14 +519,29 @@ export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirect
       }),
     }
 
-    const ddsOutcome = await computeEudrDdsOutcome(
+    // DDS is determined from the parent session; sessions without a parent use their own answers.
+    const ddsRows = sessionRow.parent_session_id
+      ? prefill.parentResponses
+      : prefill.childResponses
+    let ddsResponses: EudrDdsResponseMaps | undefined
+    if (ddsRows) {
+      ddsResponses = { answersMap: {}, answersJsonMap: {} }
+      for (const row of ddsRows) {
+        ddsResponses.answersMap[row.question_id] = row.answer_text
+        if (row.answer_json != null) {
+          ddsResponses.answersJsonMap[row.question_id] = row.answer_json
+        }
+      }
+    }
+
+    const ddsOutcome = await timer.measure("dds", () => computeEudrDdsOutcome(
       supabase,
       sessionId,
       sessionRow.parent_session_id,
       riskResult,
       ddLastRun,
-      { aoiMitigated }
-    )
+      { aoiMitigated, responses: ddsResponses }
+    ))
 
     const updatedMeta: Record<string, unknown> = {
       ...oldMeta,
@@ -486,7 +570,7 @@ export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirect
           }),
     }
 
-    await supabase
+    await timer.measure("complete", () => supabase
       .from("assessment_sessions")
       .update({
         status: "completed",
@@ -496,13 +580,15 @@ export async function finalizeEudrAnalisi(sessionId: string): Promise<{ redirect
             : "Rischio Non Trascurabile",
         metadata: updatedMeta as Json,
       })
-      .eq("id", sessionId)
+      .eq("id", sessionId))
 
     touchEudrResponses(sessionId)
     touchEudrSearch(sessionOwnerId)
     return { redirectUrl: `/EUDR/risultato?session_id=${sessionId}` }
   } catch {
     return { error: "Errore durante la conclusione dell'analisi finale EUDR" }
+  } finally {
+    timer.finish()
   }
 }
 
