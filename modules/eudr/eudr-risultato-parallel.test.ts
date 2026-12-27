@@ -14,7 +14,12 @@ type Any = any
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const nativeRequire = createRequire(import.meta.url)
+const compiled = new Map<string, string>()
 const tick = () => new Promise<void>((r) => setTimeout(r, 5))
+async function waitUntil(condition: () => boolean) {
+  const deadline = Date.now() + 3000
+  while (!condition() && Date.now() < deadline) await tick()
+}
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? null))
 
 const snapshot = {
@@ -45,7 +50,7 @@ type Call = {
   done: boolean
 }
 
-export function createFixture(sources: Record<string, string> = {}) {
+function createFixture(sources: Record<string, string> = {}) {
   const calls: Call[] = []
   const storageCalls: string[] = []
   const callbacks: (() => Promise<void>)[] = []
@@ -298,15 +303,20 @@ export function createFixture(sources: Record<string, string> = {}) {
     if (file.endsWith(".json")) return JSON.parse(readFileSync(file, "utf8"))
     const relative = file.slice(root.length + 1)
     const source = sources[relative] ?? readFileSync(file, "utf8")
-    const output = ts.transpileModule(source, {
-      fileName: file,
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2019,
-        jsx: ts.JsxEmit.ReactJSX,
-        esModuleInterop: true,
-      },
-    }).outputText
+    const cacheKey = `${file}\0${source}`
+    let output = compiled.get(cacheKey)
+    if (output === undefined) {
+      output = ts.transpileModule(source, {
+        fileName: file,
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2019,
+          jsx: ts.JsxEmit.ReactJSX,
+          esModuleInterop: true,
+        },
+      }).outputText
+    compiled.set(cacheKey, output)
+    }
     const mod = { exports: {} as Any }
     cache.set(file, mod)
     const req = (name: string) => {
@@ -376,11 +386,14 @@ test("result page starts independent reads together after authorization", async 
   const f = createFixture()
   f.state.hold = new Set(["profiles", "parent", "responses", "mitigation_history"])
   const pending = f.page()
-  await tick()
+  await waitUntil(() => f.calls.length >= 6)
+  assert.equal(f.calls[0]?.table, "assessment_sessions")
+  assert.equal(f.calls[0].done, true)
   assert.deepEqual(
-    f.calls.map((c) => c.table === "assessment_sessions" && c.columns === "evaluation_code" ? "parent" : c.table),
-    ["assessment_sessions", "profiles", "parent", "responses", "responses", "mitigation_history"]
+    f.calls.slice(1).map((c) => c.table === "assessment_sessions" && c.columns === "evaluation_code" ? "parent" : c.table).sort(),
+    ["mitigation_history", "parent", "profiles", "responses", "responses"]
   )
+  assert.ok(f.calls.slice(1).every((c) => !c.done))
   f.release()
   const props = findProps(await pending)
   assert.equal(props.baseEvaluationCode, 42)
@@ -401,8 +414,12 @@ test("DDS country data loads alongside species and country and is queried once",
     f.state.session.metadata.dd_last_run.triggers_non_accettabile = false
     f.state.hold = new Set(["profiles", "species"])
     const pending = f.page()
-    await tick()
-    await tick()
+    if (parent) {
+      await waitUntil(() =>
+        f.calls.some((c) => c.table === "country" && c.columns === "id, country_risk") &&
+        f.calls.some((c) => c.table === "species")
+      )
+    }
     const dds = f.calls.filter((c) => c.table === "country" && c.columns === "id, country_risk")
     if (parent) {
       assert.equal(dds.length, 1)
@@ -455,7 +472,11 @@ test("deferred loader overlaps report, mitigation, sections, suppliers and bound
   const f = createFixture()
   f.state.hold = new Set(["mitigation_history", "sections", "download"])
   const pending = f.deferred()
-  await tick()
+  await waitUntil(() =>
+    f.calls.some((c) => c.table === "mitigation_history") &&
+    f.calls.some((c) => c.table === "sections") &&
+    f.storageCalls.length > 0
+  )
   assert.ok(f.calls.some((c) => c.table === "mitigation_history" && !c.done))
   assert.ok(f.calls.some((c) => c.table === "sections" && !c.done))
   assert.deepEqual(f.storageCalls, ["download:owner/eudr-due-diligence/child/dd_report.json"])
@@ -474,8 +495,10 @@ test("deferred loader runs suppliers and label queries concurrently", async () =
   const f = createFixture()
   f.state.hold = new Set(["suppliers"])
   const pending = f.deferred()
-  await tick()
-  await tick()
+  await waitUntil(() =>
+    f.calls.some((c) => c.table === "suppliers") &&
+    f.calls.filter((c) => f.labelTables.includes(c.table)).length === 6
+  )
   assert.ok(f.calls.some((c) => c.table === "suppliers" && !c.done))
   assert.equal(f.calls.filter((c) => f.labelTables.includes(c.table)).length, 6)
   f.release()
@@ -541,7 +564,8 @@ test("deferred loader splits large label lookups into chunks", async () => {
   const data = await f.deferred({ answersMap: { labels_0: ids.join(",") } })
   const chunks = f.calls.filter((c) => c.table === "labels_0").map((c) => c.filters.id.length)
   assert.deepEqual(chunks, [500, 500, 1])
-  assert.ok(data.sectionsForPdf[0].questions[0].answerText.endsWith("labels_0:1000"))
+  const question = data.sectionsForPdf[0].questions.find((q: Any) => q.questionText === "labels_0")
+  assert.ok(question.answerText.endsWith("labels_0:1000"))
 })
 
 test("session synchronization skips unchanged writes and persists changed results", async () => {
