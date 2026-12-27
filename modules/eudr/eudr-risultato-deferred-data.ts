@@ -122,16 +122,129 @@ export type EudrRisultatoDeferredLoadParams = {
   existingExpiry?: string | null
 }
 
+/** Prevent unhandled rejections for early reads; awaiting the promise still throws. */
+function observeRead<T>(promise: Promise<T>): Promise<T> {
+  void promise.catch(() => undefined)
+  return promise
+}
+
+const LABEL_QUERY_CONCURRENCY = 4
+
 /** Per-request loader: must not use React cache (calls createClient → cookies). */
 export async function loadEudrRisultatoDeferredData(
   params: EudrRisultatoDeferredLoadParams
 ): Promise<EudrRisultatoDeferredData> {
   const { sessionId, sessionUserId, answersMap, answersJsonMap, result, ddLastRun } = params
   const supabase = await createClient()
-  let effectiveDdLastRun = ddLastRun
-  let resolvedOutcome: EudrRisultatoResolvedOutcome | undefined
   let queryCount = 0
   let storageMs = 0
+  const mitigationRead = observeRead((async (): Promise<MitigationHistoryEntry[]> => {
+    try {
+      queryCount += 1
+      const dynamicClient = supabase as unknown as DynamicTableClient
+      const { data: historyData } = await dynamicClient
+        .from("mitigation_history")
+        .select("id, question_id, previous_answer, new_answer, mitigated_at, comment, file_path")
+        .eq("session_id", sessionId)
+        .order("mitigated_at", { ascending: false })
+      return (historyData as MitigationHistoryEntry[] | null) || []
+    } catch {
+      return []
+    }
+  })())
+
+  queryCount += 1
+  const sectionsRead = observeRead((async () => getEudrPdfSections())())
+
+  async function loadDdPdfPayload(effectiveDdLastRun: DdLastRunSnapshot | undefined): Promise<DdPdfPayload | null> {
+    let ddPdfPayload: DdPdfPayload | null = null
+    if (effectiveDdLastRun?.run_id) {
+      const storageStart = Date.now()
+      const artifactSessionId = effectiveDdLastRun.dd_artifact_session_id ?? sessionId
+      let artifactSession: { user_id: string | null } | null
+      if (artifactSessionId === sessionId && sessionUserId) {
+        // The page already read and authorized this session with the user's client.
+        artifactSession = { user_id: sessionUserId }
+      } else {
+        // Keep the user-scoped read: another artifact session must be visible under RLS.
+        queryCount += 1
+        const { data } = await supabase
+          .from("assessment_sessions")
+          .select("user_id")
+          .eq("id", artifactSessionId)
+          .single()
+        artifactSession = data
+      }
+
+      if (artifactSession?.user_id) {
+        const artifactUserId =
+          (effectiveDdLastRun as { dd_artifact_user_id?: string }).dd_artifact_user_id?.trim() || null
+        const ownerId = artifactSession.user_id
+        // Prefer session owner (canonical), then legacy runner folder if recorded.
+        const userIdsToTry = [...new Set([ownerId, artifactUserId].filter(Boolean) as string[])]
+        const reportCandidates: { path: string; artifactPrefix: string }[] = []
+        for (const uid of userIdsToTry) {
+          const base = `${uid}/eudr-due-diligence/${artifactSessionId}`
+          reportCandidates.push(
+            { path: `${base}/dd_report.json`, artifactPrefix: base },
+            {
+              path: `${base}/${effectiveDdLastRun.run_id}/dd_report.json`,
+              artifactPrefix: `${base}/${effectiveDdLastRun.run_id}`,
+            }
+          )
+        }
+
+        let storageClient = supabase
+        try {
+          const { createServiceRoleClient } = await import("@infra/supabase/admin")
+          storageClient = createServiceRoleClient()
+        } catch {
+          /* anon/session client — may fail across user folders due to RLS */
+        }
+
+        let blob: Blob | null = null
+        let artifactPrefix = `${ownerId}/eudr-due-diligence/${artifactSessionId}`
+        for (const c of reportCandidates) {
+          const { data, error: dlErr } = await storageClient.storage
+            .from("user-uploads")
+            .download(c.path)
+          if (!dlErr && data) {
+            blob = data
+            artifactPrefix = c.artifactPrefix
+            break
+          }
+        }
+        if (blob) {
+          try {
+            const parsed = JSON.parse(await blob.text()) as DdPdfPayload
+            if (parsed?.lossyear_histogram && parsed?.cutting_date_iso) {
+              const payload = parsed as DdPdfPayload
+              if (payload.has_snapshot) {
+                const snapName =
+                  payload.snapshot_storage_filename?.trim() || "aoi_map_render.png"
+                const snapPath = `${artifactPrefix}/${snapName}`
+                queryCount += 1
+                const { data: snapSigned } = await storageClient.storage
+                  .from("user-uploads")
+                  .createSignedUrl(snapPath, 3600, { download: false })
+                if (snapSigned?.signedUrl) payload.dd_snapshot_signed_url = snapSigned.signedUrl
+              }
+              ddPdfPayload = alignReportGateWithSnapshot(payload, effectiveDdLastRun)
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      storageMs += Date.now() - storageStart
+    }
+
+    return ddPdfPayload
+  }
+
+  let effectiveDdLastRun = ddLastRun
+  let ddPdfPayloadRead: Promise<DdPdfPayload | null> | undefined
+  let resolvedOutcome: EudrRisultatoResolvedOutcome | undefined
   if (params.resolveStorage && params.baseResult) {
     const storageStarted = Date.now()
     const resolved = await resolveDdLastRun(
@@ -155,6 +268,7 @@ export async function loadEudrRisultatoDeferredData(
         existingExpiry: params.existingExpiry ?? params.result.expiryDate,
       }),
     }
+    ddPdfPayloadRead = observeRead(loadDdPdfPayload(effectiveDdLastRun))
     const ddsOutcome = await computeEudrDdsOutcome(
       supabase,
       sessionId,
@@ -175,6 +289,8 @@ export async function loadEudrRisultatoDeferredData(
     if (fromStorage) effectiveDdLastRun = fromStorage
   }
 
+  ddPdfPayloadRead ??= observeRead(loadDdPdfPayload(effectiveDdLastRun))
+
   const questionLabelsMap: EudrRisultatoDeferredData["questionLabelsMap"] = {}
   for (const sq of EUDR_SCORED_QUESTIONS) {
     questionLabelsMap[sq.id] = {
@@ -193,22 +309,7 @@ export async function loadEudrRisultatoDeferredData(
     labels: AOI_GATE_ANSWER_LABELS,
   }
 
-  let mitigationHistory: MitigationHistoryEntry[] = []
-  try {
-    queryCount += 1
-    const dynamicClient = supabase as unknown as DynamicTableClient
-    const { data: historyData } = await dynamicClient
-      .from("mitigation_history")
-      .select("id, question_id, previous_answer, new_answer, mitigated_at, comment, file_path")
-      .eq("session_id", sessionId)
-      .order("mitigated_at", { ascending: false })
-    mitigationHistory = (historyData as MitigationHistoryEntry[] | null) || []
-  } catch {
-    // ignore
-  }
-
-  queryCount += 1
-  const sectionsDataFiltered = await getEudrPdfSections()
+  const sectionsDataFiltered = await sectionsRead
 
   const supplierIds = new Set<string>()
   for (const section of sectionsDataFiltered) {
@@ -222,15 +323,23 @@ export async function loadEudrRisultatoDeferredData(
 
   const supplierRecordsById: Record<string, SupplierRecord> = {}
   const supplierDetailsMap: Record<string, string> = {}
+  let suppliersRowsRead: Promise<{
+    data: (SupplierRecord & { id: string })[] | null
+  }> | null = null
   if (supplierIds.size > 0) {
     queryCount += 1
-    const { data: suppliersRows } = await supabase
+    suppliersRowsRead = observeRead((async () => await supabase
       .from("suppliers")
       .select(
         "id, name, vat_number, eori_number, address, phone, email, website, contact_person"
       )
-      .in("id", [...supplierIds])
+      .in("id", [...supplierIds]))())
 
+  }
+
+  const processSuppliers = async () => {
+    if (!suppliersRowsRead) return
+    const { data: suppliersRows } = await suppliersRowsRead
     const parts = (s: SupplierRecord) => {
       const lines: string[] = []
       if (s.name) lines.push(`Nome: ${s.name}`)
@@ -283,22 +392,60 @@ export async function loadEudrRisultatoDeferredData(
   }
 
   const asyncSelectLabelMaps = new Map<string, Map<string, string>>()
+  const labelJobs: {
+    bucket: { table: string; labelCol: string; valueCol: string }
+    ids: string[]
+    map: Map<string, string>
+  }[] = []
   for (const [key, bucket] of idsByAsyncKey.entries()) {
-    const ids = [...bucket.ids]
     const map = new Map<string, string>()
-    const dynamicClient = supabase as unknown as DynamicTableClient
-    for (const idsChunk of chunk(ids, 500)) {
-      queryCount += 1
-      const { data } = await dynamicClient
-        .from(bucket.table)
-        .select(`${bucket.labelCol}, ${bucket.valueCol}`)
-        .in(bucket.valueCol, idsChunk)
-      for (const row of data || []) {
-        map.set(String(row[bucket.valueCol] ?? ""), String(row[bucket.labelCol] ?? ""))
+    asyncSelectLabelMaps.set(key, map)
+    for (const ids of chunk([...bucket.ids], 500)) {
+      labelJobs.push({ bucket, ids, map })
+    }
+  }
+
+  const labelResults: (Array<Record<string, unknown>> | null)[] = new Array(labelJobs.length).fill(null)
+  const labelFailures = new Map<number, { error: unknown }>()
+  let nextLabelJob = 0
+  const runLabelWorker = async () => {
+    while (labelFailures.size === 0 && nextLabelJob < labelJobs.length) {
+      const index = nextLabelJob++
+      const { bucket, ids } = labelJobs[index]
+      try {
+        queryCount += 1
+        const dynamicClient = supabase as unknown as DynamicTableClient
+        const { data } = await dynamicClient
+          .from(bucket.table)
+          .select(`${bucket.labelCol}, ${bucket.valueCol}`)
+          .in(bucket.valueCol, ids)
+        labelResults[index] = data
+      } catch (error) {
+        labelFailures.set(index, { error })
       }
     }
-    asyncSelectLabelMaps.set(key, map)
   }
+  const labelsRead = observeRead(
+    Promise.all(
+      Array.from(
+        { length: Math.min(LABEL_QUERY_CONCURRENCY, labelJobs.length) },
+        () => runLabelWorker()
+      )
+    ).then(() => {
+      if (labelFailures.size > 0) {
+        const first = Math.min(...labelFailures.keys())
+        throw labelFailures.get(first)!.error
+      }
+      // Preserve the original merge order when chunks contain overlapping values.
+      labelJobs.forEach(({ bucket, map }, index) => {
+        for (const row of labelResults[index] || []) {
+          map.set(String(row[bucket.valueCol] ?? ""), String(row[bucket.labelCol] ?? ""))
+        }
+      })
+    })
+  )
+  await processSuppliers()
+  await labelsRead
 
   function resolveDisplayAnswer(
     q: QuestionRow,
@@ -342,6 +489,8 @@ export async function loadEudrRisultatoDeferredData(
     if (structured) return structured
     return raw || "—"
   }
+
+  const mitigationHistory = await mitigationRead
 
   const detailsByQuestionId = new Map(scoredResult.details.map((d) => [d.questionId, d]))
   const mitigationByQuestionId = new Map<
@@ -425,79 +574,7 @@ export async function loadEudrRisultatoDeferredData(
     })
   }
 
-  let ddPdfPayload: DdPdfPayload | null = null
-  if (effectiveDdLastRun?.run_id) {
-    const storageStart = Date.now()
-    const artifactSessionId = effectiveDdLastRun.dd_artifact_session_id ?? sessionId
-    queryCount += 1
-    const { data: artifactSession } = await supabase
-      .from("assessment_sessions")
-      .select("user_id")
-      .eq("id", artifactSessionId)
-      .single()
-
-    if (artifactSession?.user_id) {
-      const artifactUserId =
-        (effectiveDdLastRun as { dd_artifact_user_id?: string }).dd_artifact_user_id?.trim() || null
-      const ownerId = artifactSession.user_id
-      // Prefer session owner (canonical), then legacy runner folder if recorded.
-      const userIdsToTry = [...new Set([ownerId, artifactUserId].filter(Boolean) as string[])]
-      const reportCandidates: { path: string; artifactPrefix: string }[] = []
-      for (const uid of userIdsToTry) {
-        const base = `${uid}/eudr-due-diligence/${artifactSessionId}`
-        reportCandidates.push(
-          { path: `${base}/dd_report.json`, artifactPrefix: base },
-          {
-            path: `${base}/${effectiveDdLastRun.run_id}/dd_report.json`,
-            artifactPrefix: `${base}/${effectiveDdLastRun.run_id}`,
-          }
-        )
-      }
-
-      let storageClient = supabase
-      try {
-        const { createServiceRoleClient } = await import("@infra/supabase/admin")
-        storageClient = createServiceRoleClient()
-      } catch {
-        /* anon/session client — may fail across user folders due to RLS */
-      }
-
-      let blob: Blob | null = null
-      let artifactPrefix = `${ownerId}/eudr-due-diligence/${artifactSessionId}`
-      for (const c of reportCandidates) {
-        const { data, error: dlErr } = await storageClient.storage
-          .from("user-uploads")
-          .download(c.path)
-        if (!dlErr && data) {
-          blob = data
-          artifactPrefix = c.artifactPrefix
-          break
-        }
-      }
-      if (blob) {
-        try {
-          const parsed = JSON.parse(await blob.text()) as DdPdfPayload
-          if (parsed?.lossyear_histogram && parsed?.cutting_date_iso) {
-            const payload = parsed as DdPdfPayload
-            if (payload.has_snapshot) {
-              const snapName =
-                payload.snapshot_storage_filename?.trim() || "aoi_map_render.png"
-              const snapPath = `${artifactPrefix}/${snapName}`
-              queryCount += 1
-              const { data: snapSigned } = await storageClient.storage
-                .from("user-uploads")
-                .createSignedUrl(snapPath, 3600, { download: false })
-              if (snapSigned?.signedUrl) payload.dd_snapshot_signed_url = snapSigned.signedUrl
-            }
-            ddPdfPayload = alignReportGateWithSnapshot(payload, effectiveDdLastRun)
-          }
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    storageMs += Date.now() - storageStart
-  }
+  const ddPdfPayload = await ddPdfPayloadRead
 
   return {
     sectionsForPdf,
