@@ -6,6 +6,7 @@ import { useState } from 'react'
 // import { useRouter } from 'next/navigation' 
 import { toast } from 'sonner'
 import Link from 'next/link'
+import { unstable_rethrow } from 'next/navigation'
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -22,16 +23,24 @@ export default function LoginPage() {
     e.preventDefault()
     setLoading(true)
     const formData = new FormData(e.currentTarget)
-    const result = await loginAction(formData)
-    setLoading(false)
+    try {
+      const result = await loginAction(formData)
 
-    if (result?.error) {
+      if (result?.error) {
+        toast.error("Errore Login", {
+          description: result.error
+        })
+      }
+      // NESSUN ELSE: Se è andato tutto bene, il server sta già facendo il redirect.
+      // Non fare router.push o router.refresh qui, causano l'errore del token!
+    } catch (error) {
+      unstable_rethrow(error)
       toast.error("Errore Login", {
-        description: result.error
+        description: "Impossibile completare l'accesso. Riprova tra qualche istante."
       })
-    } 
-    // NESSUN ELSE: Se è andato tutto bene, il server sta già facendo il redirect.
-    // Non fare router.push o router.refresh qui, causano l'errore del token!
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (

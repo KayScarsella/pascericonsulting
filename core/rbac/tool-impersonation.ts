@@ -1,6 +1,7 @@
 import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 import { getToolAccess } from '@core/rbac/tool-auth'
 import {
   TOOL_IMPERSONATION_COOKIE,
@@ -62,10 +63,11 @@ export async function setToolImpersonationCookie(
 
 async function createReadonlyServerClient() {
   const cookieStore = await cookies()
-  return createServerClient<Database>(
+  return withSupabaseRefreshTimeout(createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: supabaseFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll()
@@ -73,7 +75,7 @@ async function createReadonlyServerClient() {
         setAll() {},
       },
     }
-  )
+  ))
 }
 
 /**

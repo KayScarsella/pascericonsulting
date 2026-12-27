@@ -9,14 +9,20 @@ import { resolveAuthUserIdByEmail } from "@infra/auth/resolve-auth-user-by-email
 import type { Database } from "@core/types/supabase"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { createServiceRoleClient } from "@infra/supabase/admin"
+import {
+  isSupabaseTimeout,
+  supabaseFetch,
+  withSupabaseRefreshTimeout,
+} from "@infra/supabase/timeout-fetch"
 
 // ... (tua funzione createSupabaseServerClient esistente va bene) ...
 async function createSupabaseServerClient() {
   const cookieStore = await cookies()
-  return createServerClient(
+  return withSupabaseRefreshTimeout(createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: supabaseFetch },
       cookies: {
         getAll() { return cookieStore.getAll() },
         setAll(cookiesToSet) {
@@ -28,7 +34,32 @@ async function createSupabaseServerClient() {
         },
       },
     }
-  )
+  ))
+}
+
+const LOGIN_TIMEOUT_MESSAGE =
+  "Il servizio non ha risposto in tempo. Riprova tra qualche istante."
+
+// Remove the session created by sign-in without another network request.
+async function clearLoginSession() {
+  const cookieStore = await cookies()
+  const hostname = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname
+  const key = `sb-${hostname.split(".")[0]}-auth-token`
+  for (const { name } of cookieStore.getAll()) {
+    const isSessionCookie = [key, `${key}-user`].some(
+      (base) =>
+        name === base ||
+        (name.startsWith(`${base}.`) && /^(0|[1-9][0-9]*)$/.test(name.slice(base.length + 1)))
+    )
+    if (isSessionCookie) {
+      cookieStore.set(name, "", {
+        path: "/",
+        sameSite: "lax",
+        httpOnly: false,
+        maxAge: 0,
+      })
+    }
+  }
 }
 
 function isSamePasswordUpdateError(message: string): boolean {
@@ -92,23 +123,52 @@ export async function loginAction(formData: FormData) {
 
   const supabase = await createSupabaseServerClient()
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  })
+  let signIn: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>
+  try {
+    signIn = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
+  } catch (error) {
+    if (isSupabaseTimeout(error)) return { error: LOGIN_TIMEOUT_MESSAGE }
+    throw error
+  }
+
+  const { data, error } = signIn
 
   if (error) {
+    if (isSupabaseTimeout(error)) return { error: LOGIN_TIMEOUT_MESSAGE }
     // CORREZIONE: Restituisci solo la stringa message, non l'oggetto error intero
     return { error: error.message }
   }
 
   const userId = data.user?.id
   if (userId) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("must_reset_password")
-      .eq("id", userId)
-      .maybeSingle()
+    let profile: { must_reset_password?: boolean | null } | null = null
+    let profileError: unknown = null
+    let profileFailed = false
+    try {
+      const result = await supabase
+        .from("profiles")
+        .select("must_reset_password")
+        .eq("id", userId)
+        .maybeSingle()
+      profile = result.data
+      profileError = result.error
+      profileFailed = Boolean(result.error)
+    } catch (error) {
+      profileError = error
+      profileFailed = true
+    }
+
+    if (profileFailed) {
+      await clearLoginSession()
+      return {
+        error: isSupabaseTimeout(profileError)
+          ? LOGIN_TIMEOUT_MESSAGE
+          : "Impossibile verificare il profilo utente. Riprova tra qualche istante.",
+      }
+    }
 
     if (profile?.must_reset_password) {
       await supabase.auth.signOut()

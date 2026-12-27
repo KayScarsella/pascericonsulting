@@ -1,6 +1,7 @@
 'use server'
 
 import { createServerClient } from "@supabase/ssr"
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 import { cookies } from "next/headers"
 import { Database } from "@core/types/supabase"
 import { revalidatePath } from "next/cache"
@@ -20,11 +21,11 @@ import { removePreviousDueDiligenceRuns } from "@/features/eudr-due-diligence/st
  */
 export async function deleteRecords(ids: string[]) {
   const cookieStore = await cookies()
-  const supabase = createServerClient<Database>(
+  const supabase = withSupabaseRefreshTimeout(createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+    { global: { fetch: supabaseFetch }, cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  ))
 
   try {
     if (ids.length === 0) return { success: true }
