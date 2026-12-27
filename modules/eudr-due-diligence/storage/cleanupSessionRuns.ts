@@ -29,6 +29,14 @@ export async function removePreviousDueDiligenceRuns(
   const pathsToRemove: string[] = []
   for (const entry of entries) {
     const runPrefix = `${base}/${entry.name}`
+    // Supabase Storage returns an id for files and null for folders.
+    // If the id is missing, fall back to listing the entry.
+    if (typeof entry.id === 'string' && entry.id.length > 0) {
+      if (!looksLikeRunFolder(entry.name)) {
+        pathsToRemove.push(runPrefix)
+      }
+      continue
+    }
     const { data: files } = await supabase.storage.from(BUCKET).list(runPrefix, { limit: 200 })
     if (files?.length) {
       for (const f of files) {
