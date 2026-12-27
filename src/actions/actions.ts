@@ -1,10 +1,12 @@
 'use server'
 
 import { createServerClient } from "@supabase/ssr"
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 import { cookies } from "next/headers"
 import { Database } from "@core/types/supabase"
 import { revalidatePath } from "next/cache"
-import { getToolAccess } from "@core/rbac/tool-auth"
+import { getToolAccessForVerifiedSession, type ToolAccess } from "@core/rbac/tool-auth"
+import { getServerVerifiedSession } from "@core/session-context"
 import { removePreviousDueDiligenceRuns } from "@/features/eudr-due-diligence/storage/cleanupSessionRuns"
 
 /**
@@ -20,36 +22,36 @@ import { removePreviousDueDiligenceRuns } from "@/features/eudr-due-diligence/st
  */
 export async function deleteRecords(ids: string[]) {
   const cookieStore = await cookies()
-  const supabase = createServerClient<Database>(
+  const supabase = withSupabaseRefreshTimeout(createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+    { global: { fetch: supabaseFetch }, cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  ))
 
   try {
     if (ids.length === 0) return { success: true }
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { success: false, error: "Non autenticato" }
+    const verified = await getServerVerifiedSession()
+    if (!verified) return { success: false, error: "Non autenticato" }
 
     const { data: sessions, error: fetchErr } = await supabase
       .from('assessment_sessions')
-      .select('id, user_id, tool_id')
+      .select('id, user_id, tool_id, parent_session_id')
       .in('id', ids)
 
     if (fetchErr || !sessions?.length) return { success: false, error: "Sessione non trovata" }
 
     const toolIds = [...new Set(sessions.map((s) => s.tool_id))]
-    const adminByTool = new Map<string, boolean>()
+    const accessByTool = new Map<string, ToolAccess>()
     for (const toolId of toolIds) {
-      const { role } = await getToolAccess(toolId)
-      adminByTool.set(toolId, role === 'admin')
+      accessByTool.set(toolId, await getToolAccessForVerifiedSession(toolId, verified))
     }
 
     const allowedIds = new Set<string>()
     for (const s of sessions) {
-      const isOwner = s.user_id === user.id
-      const isAdmin = adminByTool.get(s.tool_id) === true
+      const access = accessByTool.get(s.tool_id)
+      const isOwner = access !== undefined && s.user_id === access.userId
+      const isAdmin = access?.role === 'admin'
       if (isOwner || isAdmin) allowedIds.add(s.id)
     }
 
@@ -59,8 +61,15 @@ export async function deleteRecords(ids: string[]) {
 
     const idsToDelete = [...allowedIds]
 
+    const candidateParentIds = [...new Set(
+      sessions
+        .filter(s => allowedIds.has(s.id))
+        .map(s => s.parent_session_id)
+        .filter((p): p is string => Boolean(p))
+    )];
+
     // 1a. Children: when deleting parent (verifica), get analisi_finale children
-    const { data: children } = await supabase
+    const childrenQuery = supabase
       .from('assessment_sessions')
       .select('id')
       .in('parent_session_id', idsToDelete)
@@ -68,23 +77,20 @@ export async function deleteRecords(ids: string[]) {
 
     // 1b. Parents orphaned by trigger: when we delete a child (analisi_finale) that is the
     //     parent's only child, delete_orphaned_parent_session deletes the parent too.
-    const { data: sessionsBeingDeleted } = await supabase
-      .from('assessment_sessions')
-      .select('id, parent_session_id')
-      .in('id', idsToDelete);
+    const parentChildrenQuery = candidateParentIds.length > 0
+      ? supabase
+        .from('assessment_sessions')
+        .select('id, parent_session_id')
+        .in('parent_session_id', candidateParentIds)
+      : Promise.resolve({ data: null });
 
-    const candidateParentIds = [...new Set(
-      (sessionsBeingDeleted ?? [])
-        .map(s => s.parent_session_id)
-        .filter((p): p is string => Boolean(p))
-    )];
+    const [{ data: children }, { data: allChildrenOfCandidates }] = await Promise.all([
+      childrenQuery,
+      parentChildrenQuery,
+    ]);
 
     const parentIdsToClean: string[] = [];
     if (candidateParentIds.length > 0) {
-      const { data: allChildrenOfCandidates } = await supabase
-        .from('assessment_sessions')
-        .select('id, parent_session_id')
-        .in('parent_session_id', candidateParentIds);
       const childrenByParent = new Map<string, string[]>();
       for (const row of allChildrenOfCandidates ?? []) {
         const pid = row.parent_session_id;
@@ -106,30 +112,34 @@ export async function deleteRecords(ids: string[]) {
       ...parentIdsToClean,
     ])];
 
-    // 2. Collect file paths from user_responses (question attachments)
-    const { data: responseFiles } = await supabase
-      .from('user_responses')
-      .select('file_path')
-      .in('session_id', allSessionIds)
-      .not('file_path', 'is', null);
-
-    // 3. Collect file paths from mitigation_history (mitigation attachments)
-    const { data: mitigationFiles } = await supabase
-      .from('mitigation_history')
-      .select('file_path')
-      .in('session_id', allSessionIds)
-      .not('file_path', 'is', null);
+    // 2–3b. Collect question attachments, mitigation attachments and the owners of
+    // EUDR due-diligence AOI artifacts (same user-uploads bucket as mitigations).
+    const [
+      { data: responseFiles },
+      { data: mitigationFiles },
+      { data: sessionsForDd },
+    ] = await Promise.all([
+      supabase
+        .from('user_responses')
+        .select('file_path')
+        .in('session_id', allSessionIds)
+        .not('file_path', 'is', null),
+      supabase
+        .from('mitigation_history')
+        .select('file_path')
+        .in('session_id', allSessionIds)
+        .not('file_path', 'is', null),
+      supabase
+        .from('assessment_sessions')
+        .select('id, user_id')
+        .in('id', allSessionIds),
+    ]);
 
     const filePaths = [
       ...(responseFiles?.map(r => r.file_path).filter((p): p is string => Boolean(p)) ?? []),
       ...(mitigationFiles?.map(m => m.file_path).filter((p): p is string => Boolean(p)) ?? []),
     ];
 
-    // 3b. EUDR due-diligence AOI artifacts (stesso bucket user-uploads, come mitigazioni)
-    const { data: sessionsForDd } = await supabase
-      .from('assessment_sessions')
-      .select('id, user_id')
-      .in('id', allSessionIds);
     if (sessionsForDd?.length) {
       let storageClient = supabase
       try {
@@ -139,12 +149,34 @@ export async function deleteRecords(ids: string[]) {
         /* fallback: user client may fail RLS on eudr-due-diligence folders */
       }
       const seen = new Set<string>()
-      for (const row of sessionsForDd) {
+      const uniqueSessions = sessionsForDd.filter(row => {
         const key = `${row.user_id}:${row.id}`
-        if (seen.has(key)) continue
+        if (seen.has(key)) return false
         seen.add(key)
-        await removePreviousDueDiligenceRuns(storageClient, row.user_id, row.id)
+        return true
+      })
+
+      let nextIndex = 0
+      let failed = false
+      let failure: unknown
+      const worker = async () => {
+        while (!failed && nextIndex < uniqueSessions.length) {
+          const row = uniqueSessions[nextIndex++]
+          try {
+            await removePreviousDueDiligenceRuns(storageClient, row.user_id, row.id)
+          } catch (error: unknown) {
+            if (!failed) {
+              failed = true
+              failure = error
+            }
+          }
+        }
       }
+      await Promise.all(
+        Array.from({ length: Math.min(4, uniqueSessions.length) }, () => worker())
+      )
+      // Wait for every running cleanup before returning or deleting database rows.
+      if (failed) throw failure
     }
 
     // 4. Remove files from storage (ignore errors for missing files)

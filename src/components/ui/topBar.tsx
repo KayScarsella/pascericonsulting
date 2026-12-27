@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import Image from "next/image"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useState } from "react"
 // 1. Importa tutte le icone che pensi di usare nel progetto qui
 import { 
@@ -57,9 +57,24 @@ interface ToolNavbarProps {
   headerLeading?: React.ReactNode
 }
 
+function isRarelyUsedItem(item: NavItem) {
+  return item.minRole === 'admin' || item.href === '/master' || item.href === '/impostazioni'
+}
+
 export function ToolNavbar({ toolName, basePath, items, userRole, toolbarExtra, headerLeading }: ToolNavbarProps) {
   const pathname = usePathname()
+  const router = useRouter()
   const [isOpen, setIsOpen] = useState(false)
+
+  const prefetchProps = (item: NavItem) => {
+    if (!isRarelyUsedItem(item)) return {}
+    const prefetch = () => router.prefetch(`${basePath}${item.href}`)
+    return {
+      prefetch: false as const,
+      onMouseEnter: prefetch,
+      onFocus: prefetch,
+    }
+  }
 
   const canView = (minRole: string) => {
     if (userRole === 'admin') return true
@@ -110,6 +125,7 @@ export function ToolNavbar({ toolName, basePath, items, userRole, toolbarExtra, 
                 <Link
                   key={item.href}
                   href={`${basePath}${item.href}`}
+                  {...prefetchProps(item)}
                   className={cn(
                     "group relative inline-flex items-center px-3 py-2 text-sm font-medium transition-all duration-200 rounded-md",
                     active ? "bg-amber-50/50" : "text-slate-500 hover:bg-slate-50"
@@ -162,6 +178,7 @@ export function ToolNavbar({ toolName, basePath, items, userRole, toolbarExtra, 
               <Link
                 key={item.href}
                 href={`${basePath}${item.href}`}
+                {...prefetchProps(item)}
                 onClick={() => setIsOpen(false)}
                 className={cn(
                   "flex items-center rounded-md px-3 py-2 text-base font-medium transition-colors",

@@ -1,5 +1,6 @@
 'use server'
 
+import type { User } from '@supabase/supabase-js'
 import { createClient } from '@infra/supabase/server'
 import { createServiceRoleClient } from '@infra/supabase/admin'
 import type { Json } from '@core/types/supabase'
@@ -21,6 +22,7 @@ import { getHansenLossTilesForAoi } from '@/features/eudr-due-diligence/server/e
 import { getJrcForest2020TilesForAoi } from '@/features/eudr-due-diligence/server/earthengine/getJrcForest2020Tiles'
 import { getSentinel2YearCompositeTilesForAoi } from '@/features/eudr-due-diligence/server/earthengine/getSentinel2YearCompositeTiles'
 import { ensureEarthEngineInitialized, isEarthEngineConfigured } from '@/features/eudr-due-diligence/server/earthengine/initialize'
+import { withEarthEngineSlot } from '@/features/eudr-due-diligence/server/earthengine/slotLedger'
 import type { RunMetadata } from '@/features/eudr-due-diligence/types/due-diligence-run'
 import { normalizeAoiInput } from '@/features/eudr-due-diligence/server/earthengine/normalizeAoi'
 import { parseGeoJsonText } from '@/features/eudr-due-diligence/parseGeoJsonText'
@@ -80,17 +82,21 @@ function getEe(): EeModule {
 }
 
 function getThumbUrlPromise(image: unknown, params: Record<string, unknown>): Promise<string> {
-  return new Promise((resolve, reject) => {
-    try {
-      getEe().Image(image).getThumbURL(params, (url: string | null, error?: Error) => {
-        if (error) reject(error)
-        else if (!url) reject(new Error('Earth Engine getThumbURL returned empty url'))
-        else resolve(url)
+  return withEarthEngineSlot(
+    'map',
+    () =>
+      new Promise((resolve, reject) => {
+        try {
+          getEe().Image(image).getThumbURL(params, (url: string | null, error?: Error) => {
+            if (error) reject(error)
+            else if (!url) reject(new Error('Earth Engine getThumbURL returned empty url'))
+            else resolve(url)
+          })
+        } catch (e) {
+          reject(e)
+        }
       })
-    } catch (e) {
-      reject(e)
-    }
-  })
+  )
 }
 
 function isAnalysisLockStale(startedAt: unknown): boolean {
@@ -200,71 +206,25 @@ async function renderAoiMapPng(
 
 /**
  * Same EE recipe as the interactive tiles, persisted for PDF.
- * Awaits so dd_report.json has has_snapshot=true before the client navigates to risultato.
- * On success also sets snapshot_skip_reason=ok so PDF copy does not suggest re-running AOI.
+ * Stores the PNG before the report is written with has_snapshot=true.
  */
 async function persistAoiMapPng(
   supabase: SupabaseClient,
   params: {
-    reportPath: string
     pngPath: string
-    runId: string
     renderBuf: Buffer | null
   }
 ): Promise<boolean> {
-  const { reportPath, pngPath, runId, renderBuf } = params
+  const { pngPath, renderBuf } = params
   if (!renderBuf) return false
   try {
     const { error: renderUpErr } = await supabase.storage.from('user-uploads').upload(pngPath, renderBuf, {
       contentType: 'image/png',
       upsert: true,
     })
-    if (renderUpErr) return false
-
-    const { data: fileData, error: dlErr } = await supabase.storage.from('user-uploads').download(reportPath)
-    if (dlErr || !fileData) return false
-    const report = JSON.parse(await fileData.text()) as {
-      run_id?: string
-      has_snapshot?: boolean
-      snapshot_storage_filename?: string
-      snapshot_skip_reason?: SnapshotSkipReason
-    }
-    if (report.run_id !== runId) return false
-
-    report.has_snapshot = true
-    report.snapshot_storage_filename = AOI_MAP_RENDER_FILENAME
-    report.snapshot_skip_reason = 'ok'
-    await supabase.storage.from('user-uploads').upload(reportPath, JSON.stringify(report), {
-      contentType: 'application/json',
-      upsert: true,
-    })
-    return true
+    return !renderUpErr
   } catch {
     return false
-  }
-}
-
-/** Patch dd_report.json skip reason when PNG was rendered but storage/report update failed. */
-async function patchDdReportSnapshotSkipReason(
-  supabase: SupabaseClient,
-  params: { reportPath: string; runId: string; reason: SnapshotSkipReason }
-): Promise<void> {
-  const { reportPath, runId, reason } = params
-  try {
-    const { data: fileData, error: dlErr } = await supabase.storage.from('user-uploads').download(reportPath)
-    if (dlErr || !fileData) return
-    const report = JSON.parse(await fileData.text()) as {
-      run_id?: string
-      snapshot_skip_reason?: SnapshotSkipReason
-    }
-    if (report.run_id !== runId) return
-    report.snapshot_skip_reason = reason
-    await supabase.storage.from('user-uploads').upload(reportPath, JSON.stringify(report), {
-      contentType: 'application/json',
-      upsert: true,
-    })
-  } catch {
-    /* best-effort; PDF falls back to generic missing-snapshot copy */
   }
 }
 
@@ -342,13 +302,10 @@ async function runDueDiligenceWithNormalized(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { error: 'Non autenticato' }
-
+  let user: User
   try {
-    await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
+    const access = await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
+    user = access.user
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Accesso negato' }
   }
@@ -412,6 +369,7 @@ async function runDueDiligenceWithNormalized(
     .eq('id', sessionId)
 
   let runId: string | undefined
+  let pendingPoster: Promise<Buffer | null> | null = null
 
   try {
     await removePreviousDueDiligenceRuns(storage, sessionOwnerId, sessionId)
@@ -471,7 +429,7 @@ async function runDueDiligenceWithNormalized(
     const requestedS2Years = s2Years.length > 0 ? s2Years : [2024]
     const newestRequestedYear = requestedS2Years[requestedS2Years.length - 1]
 
-    const [lossTiles, forest2020TilesResolved, sentinel2YearTilesResolved] = await Promise.all([
+    const tilesPromise = Promise.all([
       getHansenLossTilesForAoi(aoiEe, cuttingDate).catch((err) => {
         console.error('[DD_LOSS_TILES_FAILED]', err instanceof Error ? err.message : err)
         return null
@@ -489,6 +447,11 @@ async function runDueDiligenceWithNormalized(
             })
         : Promise.resolve(null),
     ])
+    // The poster depends only on the geometries, so render it alongside the map layers.
+    if (allowSentinel2) {
+      pendingPoster = renderAoiMapPng(aoiEe, cuttingDate, newestRequestedYear)
+    }
+    const [lossTiles, forest2020TilesResolved, sentinel2YearTilesResolved] = await tilesPromise
 
     const lastSuccessfulS2Year =
       sentinel2YearTilesResolved?.years?.length &&
@@ -556,33 +519,32 @@ async function runDueDiligenceWithNormalized(
       snapshotSkipReason: provisionalSkipReason,
     })
 
-    await storage.storage.from('user-uploads').upload(reportPath, JSON.stringify(reportPayload), {
-      contentType: 'application/json',
-      upsert: true,
-    })
-
     let posterBuf: Buffer | null = null
-    if (allowSentinel2) {
-      posterBuf = await renderAoiMapPng(aoiEe, cuttingDate, newestRequestedYear)
+    if (allowSentinel2 && pendingPoster) {
+      posterBuf = await pendingPoster
       if (!posterBuf && lastSuccessfulS2Year != null && lastSuccessfulS2Year !== newestRequestedYear) {
-        posterBuf = await renderAoiMapPng(aoiEe, cuttingDate, lastSuccessfulS2Year)
+        pendingPoster = renderAoiMapPng(aoiEe, cuttingDate, lastSuccessfulS2Year)
+        posterBuf = await pendingPoster
       }
     }
 
     const persisted = await persistAoiMapPng(storage, {
-      reportPath,
       pngPath,
-      runId,
       renderBuf: posterBuf,
     })
-    // render_failed already on report when !posterBuf; distinguish persist failure when PNG existed.
-    if (allowSentinel2 && posterBuf && !persisted) {
-      await patchDdReportSnapshotSkipReason(storage, {
-        reportPath,
-        runId,
-        reason: 'persist_failed',
-      })
+    if (persisted) {
+      reportPayload.has_snapshot = true
+      reportPayload.snapshot_storage_filename = AOI_MAP_RENDER_FILENAME
+      reportPayload.snapshot_skip_reason = 'ok'
+    } else if (allowSentinel2 && posterBuf) {
+      reportPayload.snapshot_skip_reason = 'persist_failed'
     }
+
+    // Write the complete report once, before the client navigates to risultato.
+    await storage.storage.from('user-uploads').upload(reportPath, JSON.stringify(reportPayload), {
+      contentType: 'application/json',
+      upsert: true,
+    })
 
     const { data: sessionRow } = await supabase
       .from('assessment_sessions')
@@ -630,6 +592,8 @@ async function runDueDiligenceWithNormalized(
       ...(sentinel2YearTilesResolved ? { sentinel2YearTiles: sentinel2YearTilesResolved } : {}),
     }
   } catch (err) {
+    // Keep the session lock until any concurrent map rendering has finished.
+    if (pendingPoster) await pendingPoster
     await clearDdAnalysisLock(supabase, sessionId)
     return { runId, error: err instanceof Error ? err.message : String(err) }
   } finally {

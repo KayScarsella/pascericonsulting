@@ -32,9 +32,24 @@ type PrefillInput = {
   derivedRows: DerivedPrefillRow[]
 }
 
+export type PrefillSession = Pick<
+  Database["public"]["Tables"]["assessment_sessions"]["Row"],
+  "id" | "tool_id" | "session_type" | "parent_session_id" | "metadata"
+>
+
 export type MaterializePrefillOptions = {
   /** Re-run even when metadata already marks the current prefill version. */
   force?: boolean
+  /** Session already loaded by an authorized caller. */
+  session?: PrefillSession
+  /** Return the responses used and updated by this prefill. */
+  returnResponses?: boolean
+}
+
+export type MaterializePrefillResult = {
+  rowsWritten: number
+  childResponses?: UserResponseRow[]
+  parentResponses?: UserResponseRow[]
 }
 
 function isNonEmptyResponse(row: UserResponseRow | null | undefined): boolean {
@@ -87,14 +102,24 @@ export async function materializeEudrFinalPrefillForSession(
   finalSessionId: string,
   reason: string,
   options?: MaterializePrefillOptions
-): Promise<{ rowsWritten: number }> {
-  const { data: sessionRow } = await supabase
-    .from("assessment_sessions")
-    .select("id, parent_session_id, metadata")
-    .eq("id", finalSessionId)
-    .eq("tool_id", EUDR_TOOL_ID)
-    .eq("session_type", "analisi_finale")
-    .maybeSingle()
+): Promise<MaterializePrefillResult> {
+  let sessionRow: PrefillSession | null
+  if (options?.session && options.session.id === finalSessionId) {
+    const supplied = options.session
+    sessionRow =
+      supplied.tool_id === EUDR_TOOL_ID && supplied.session_type === "analisi_finale"
+        ? supplied
+        : null
+  } else {
+    const { data } = await supabase
+      .from("assessment_sessions")
+      .select("id, tool_id, session_type, parent_session_id, metadata")
+      .eq("id", finalSessionId)
+      .eq("tool_id", EUDR_TOOL_ID)
+      .eq("session_type", "analisi_finale")
+      .maybeSingle()
+    sessionRow = data
+  }
 
   if (!sessionRow) return { rowsWritten: 0 }
 
@@ -189,19 +214,21 @@ export async function materializeEudrFinalPrefillForSession(
   await upsertUserResponses(supabase, rowsToUpsert)
   touchEudrResponses(finalSessionId)
 
-  const nextMetadata: SessionMetadata = {
-    ...(metadata || {}),
-    eudr_prefill_version: EUDR_PREFILL_VERSION,
-    eudr_prefill_materialized_at: now,
-    eudr_prefill_source_parent_session_id: parentSessionId ?? undefined,
-    eudr_prefill_rows_written: rowsToUpsert.length,
-    eudr_prefill_reason: reason,
-  }
+  if (rowsToUpsert.length > 0 || !isPrefillCurrent(metadata)) {
+    const nextMetadata: SessionMetadata = {
+      ...(metadata || {}),
+      eudr_prefill_version: EUDR_PREFILL_VERSION,
+      eudr_prefill_materialized_at: now,
+      eudr_prefill_source_parent_session_id: parentSessionId ?? undefined,
+      eudr_prefill_rows_written: rowsToUpsert.length,
+      eudr_prefill_reason: reason,
+    }
 
-  await supabase
-    .from("assessment_sessions")
-    .update({ metadata: nextMetadata as unknown as Json })
-    .eq("id", finalSessionId)
+    await supabase
+      .from("assessment_sessions")
+      .update({ metadata: nextMetadata as unknown as Json })
+      .eq("id", finalSessionId)
+  }
 
   console.info("[EUDR_PREFILL_MATERIALIZED]", {
     finalSessionId,
@@ -211,7 +238,33 @@ export async function materializeEudrFinalPrefillForSession(
     version: EUDR_PREFILL_VERSION,
   })
 
-  return { rowsWritten: rowsToUpsert.length }
+  const result: MaterializePrefillResult = { rowsWritten: rowsToUpsert.length }
+  if (options?.returnResponses) {
+    const childError = "error" in existingChildRespRes ? existingChildRespRes.error : null
+    const parentError = "error" in parentRespRes ? parentRespRes.error : null
+    // Omit failed or potentially truncated reads so the caller can reload them.
+    if (!childError && existingChildRespRes.data && existingChildRespRes.data.length < 1000) {
+      const updated = new Map<string, UserResponseRow>(
+        existingChildRespRes.data.map((row) => [row.question_id, { ...row }])
+      )
+      for (const row of rowsToUpsert) {
+        const existing = updated.get(row.question_id)
+        updated.set(row.question_id, {
+          question_id: row.question_id,
+          answer_text: row.answer_text ?? null,
+          answer_json: row.answer_json ?? null,
+          file_path: row.file_path !== undefined ? row.file_path : existing?.file_path ?? null,
+        })
+      }
+      result.childResponses = [...updated.values()]
+    }
+    if (parentSessionId) {
+      if (!parentError && parentRespRes.data && parentRespRes.data.length < 1000) {
+        result.parentResponses = parentRespRes.data
+      }
+    }
+  }
+  return result
 }
 
 export function buildEudrPrefillRows(input: PrefillInput): TablesInsert<"user_responses">[] {

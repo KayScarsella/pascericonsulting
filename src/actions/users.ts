@@ -1,6 +1,7 @@
 'use server'
 
 import { createServerClient } from '@supabase/ssr'
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 import { cookies } from 'next/headers'
 import { Database } from '@core/types/supabase'
 import { UserService } from '@/actions/UserService'
@@ -15,11 +16,11 @@ const USER_UPLOADS_REMOVE_CHUNK = 200
 
 async function getSupabase() {
   const cookieStore = await cookies()
-  return createServerClient<Database>(
+  return withSupabaseRefreshTimeout(createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+    { global: { fetch: supabaseFetch }, cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  ))
 }
 
 export type ToolUserRow = Awaited<ReturnType<UserService['getToolUsers']>>[number]

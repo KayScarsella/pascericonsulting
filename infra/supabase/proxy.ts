@@ -1,5 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  isSupabaseTimeout,
+  supabaseFetch,
+  withSupabaseRefreshTimeout,
+} from "@infra/supabase/timeout-fetch";
 
 export async function updateSession(request: NextRequest) {
   // Avoid session/cookie churn for framework prefetch probes.
@@ -34,10 +39,11 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const supabase = createServerClient(
+  const supabase = withSupabaseRefreshTimeout(createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: supabaseFetch },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -64,7 +70,7 @@ export async function updateSession(request: NextRequest) {
         },
       },
     }
-  );
+  ));
 
   // IMPORTANTE: Questo aggiorna la sessione se scaduta
   const {
@@ -104,11 +110,27 @@ export async function updateSession(request: NextRequest) {
         pathname === allowedPath || pathname.startsWith(`${allowedPath}/`)
     );
 
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("must_reset_password")
       .eq("id", user.id)
       .maybeSingle();
+
+    if (isSupabaseTimeout(profileError) && !isAllowedPath) {
+      const unavailable = new NextResponse(
+        "Il servizio non ha risposto in tempo. Riprova tra qualche istante.",
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Retry-After": "10",
+          },
+        }
+      );
+      response.cookies.getAll().forEach((cookie) => unavailable.cookies.set(cookie));
+      return unavailable;
+    }
 
     if (profile?.must_reset_password && !isAllowedPath) {
       const redirectUrl = request.nextUrl.clone();

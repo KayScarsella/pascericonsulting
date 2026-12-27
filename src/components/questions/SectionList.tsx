@@ -102,6 +102,13 @@ interface SectionListProps {
         sessionId: string, 
         exceptionData?: { isBlocked: boolean; blockReason: string; blockVariant: 'success' | 'warning' | 'error' }
     ) => Promise<{ redirectUrl?: string, error?: string }>
+    onSaveAndCompleteAction?: (
+        sessionId: string,
+        changes: {
+            idsToDelete: string[]
+            responses: { questionId: string; value: unknown; inputType: 'text' | 'json' }[]
+        }
+    ) => Promise<{ redirectUrl?: string, error?: string }>
 }
 
 export function SectionList({
@@ -114,7 +121,8 @@ export function SectionList({
     saveRequiresFullCompletion = false,
     resolvedOptionsByQuestionId,
     resolvedSupplierNames,
-    onCompleteAction
+    onCompleteAction,
+    onSaveAndCompleteAction
 }: SectionListProps) {
 
     const router = useRouter();
@@ -319,7 +327,11 @@ export function SectionList({
         const toastId = toast.loading("Salvataggio in corso...");
 
         try {
-            if (idsToDelete.length > 0) {
+            const combinedCompletion = toolId === EUDR_TOOL_ID && onSaveAndCompleteAction
+                ? onSaveAndCompleteAction
+                : undefined
+
+            if (!combinedCompletion && idsToDelete.length > 0) {
                 if (toolId === CLOUD_FSC_TOOL_ID) {
                     const { deleteFscIloResponsesBulk } = await import("@/actions/fsc/ilo-responses")
                     await deleteFscIloResponsesBulk(sessionId, idsToDelete)
@@ -327,7 +339,7 @@ export function SectionList({
                     await deleteResponsesBulk(toolId, sessionId, idsToDelete)
                 }
             }
-            if (payloadToSave.length > 0) {
+            if (!combinedCompletion && payloadToSave.length > 0) {
                 if (toolId === CLOUD_FSC_TOOL_ID) {
                     const { saveFscIloResponsesBulk } = await import("@/actions/fsc/ilo-responses")
                     const result = await saveFscIloResponsesBulk(sessionId, payloadToSave)
@@ -337,7 +349,7 @@ export function SectionList({
                 }
             }
 
-            if (onCompleteAction) {
+            if (combinedCompletion || onCompleteAction) {
                 // 🛠️ MODIFICA: Ricerca di un'eccezione attiva da passare al backend
                 const activeException = Object.values(processedForm.exceptions).find(
                     (e) => e !== null && e.variant !== 'silent'
@@ -353,7 +365,9 @@ export function SectionList({
                 } : undefined;
 
                 // Passiamo i dati dell'eccezione (se presente) al server
-                const result = await onCompleteAction(sessionId, exceptionData);
+                const result = combinedCompletion
+                    ? await combinedCompletion(sessionId, { idsToDelete, responses: payloadToSave })
+                    : await onCompleteAction!(sessionId, exceptionData);
                 
                 if (result.error) throw new Error(result.error);
                 if (result.redirectUrl) {

@@ -3,6 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@infra/supabase/server'
 import { EUDR_TOOL_ID } from '@core/constants'
+import { createPhaseTimer } from '@core/perf-debug'
 import { SessionMetadata } from '@core/types/session'
 import {
   EUDR_Q_FLEGT,
@@ -103,12 +104,12 @@ export async function processEudrValutazione(
   exceptionData?: ValutazioneException
 ): Promise<{ redirectUrl?: string; error?: string }> {
   const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: "Non autenticato" }
+  const timer = createPhaseTimer('/EUDR/valutazione-finale', 'process-evaluation')
 
   try {
-    const { sessionOwnerId } = await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
+    const { sessionOwnerId } = await timer.measure('auth', () =>
+      validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
+    )
 
     const { data: responses, error: fetchError } = await supabase
       .from('user_responses')
@@ -180,14 +181,22 @@ export async function processEudrValutazione(
     const distinctPaeseIds = [...new Set(Object.values(pairDetails).map((p) => p.paese_id))]
 
     const flegtRaw = responseValueForQuestion(responses, EUDR_Q_FLEGT)
-    const flegtCheck = await assertFlegtCountryRulesIfNeeded(supabase, distinctPaeseIds, flegtRaw)
+    const existingSessionsPromise = Promise.resolve(
+      supabase
+        .from('assessment_sessions')
+        .select('id, metadata')
+        .eq('parent_session_id', sessionId)
+        .eq('session_type', 'analisi_finale')
+    )
+    // FLEGT errors take precedence over errors from the child-session read.
+    void existingSessionsPromise.catch(() => {})
+
+    const flegtCheck = await timer.measure('flegt', () =>
+      assertFlegtCountryRulesIfNeeded(supabase, distinctPaeseIds, flegtRaw)
+    )
     if (flegtCheck.error) return { error: flegtCheck.error }
 
-    const { data: existingSessions } = await supabase
-      .from('assessment_sessions')
-      .select('id, metadata')
-      .eq('parent_session_id', sessionId)
-      .eq('session_type', 'analisi_finale')
+    const { data: existingSessions } = await timer.measure('childSessionsWait', () => existingSessionsPromise)
 
     const existingPairs = (existingSessions || [])
       .map((s) => {
@@ -330,5 +339,7 @@ export async function processEudrValutazione(
     return { redirectUrl: '/EUDR/search' }
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : 'Errore elaborazione workflow' }
+  } finally {
+    timer.finish()
   }
 }

@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr"
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 
@@ -25,10 +26,11 @@ export async function GET(request: Request) {
 
   if (code) {
     const cookieStore = await cookies()
-    const supabase = createServerClient(
+    const supabase = withSupabaseRefreshTimeout(createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
+        global: { fetch: supabaseFetch },
         cookies: {
           getAll() {
             return cookieStore.getAll()
@@ -46,7 +48,7 @@ export async function GET(request: Request) {
           },
         },
       }
-    )
+    ))
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
       const response = NextResponse.redirect(`${origin}${next}`)

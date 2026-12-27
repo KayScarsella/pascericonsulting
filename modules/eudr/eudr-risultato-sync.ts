@@ -78,6 +78,19 @@ function buildMergedMetadata(
   }
 }
 
+/** Compare persisted JSON values independently of PostgreSQL jsonb key order. */
+function canonicalJson(value: unknown): string {
+  const sort = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sort)
+    if (v !== null && typeof v === "object") {
+      const record = v as Record<string, unknown>
+      return Object.fromEntries(Object.keys(record).sort().map((key) => [key, sort(record[key])]))
+    }
+    return v
+  }
+  return JSON.stringify(sort(JSON.parse(JSON.stringify(value ?? null))))
+}
+
 /** Persists session outcome after the response is sent (non-blocking TTFB). */
 export function scheduleEudrSessionFinalize(params: FinalizeEudrSessionParams) {
   const {
@@ -204,6 +217,19 @@ export function scheduleEudrSessionFinalize(params: FinalizeEudrSessionParams) {
         ...riskPatch,
         completed_at: freshMeta.completed_at || new Date().toISOString(),
       }, effectiveDd)
+
+      // The timestamp alone does not represent a change to the saved result.
+      if (
+        freshRow &&
+        freshRow.status === "completed" &&
+        freshRow.final_outcome === outcomeFromGate &&
+        typeof freshMeta.dds_determined_at === "string" &&
+        freshMeta.dds_determined_at &&
+        canonicalJson({ ...mergedMeta, dds_determined_at: freshMeta.dds_determined_at }) ===
+          canonicalJson(freshRow.metadata)
+      ) {
+        return
+      }
 
       await supabase
         .from("assessment_sessions")
