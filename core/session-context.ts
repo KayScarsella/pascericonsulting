@@ -43,13 +43,14 @@ function userFromClaims(claims: JwtPayload): User | null {
   }
 }
 
+export type VerifiedSession = Pick<SessionContext, "user" | "supabase">
+
 /**
- * Per-request session shared by tool-auth / onboarding.
+ * Per-request verified identity shared by tool-auth / onboarding.
  * The proxy already calls getUser() on non-prefetch navigations, so this
  * reads verified JWT claims instead of a second Auth round trip.
- * Profile fields stay a Postgres select.
  */
-export const getSessionContext = cache(async (): Promise<SessionContext | null> => {
+export const getVerifiedSession = cache(async (): Promise<VerifiedSession | null> => {
   const cookieStore = await cookies()
 
   const supabase = createServerClient<Database>(
@@ -89,15 +90,41 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     user = networkUser
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, onboarding_completed, must_reset_password")
-    .eq("id", user.id)
-    .maybeSingle()
+  return { user, supabase }
+})
 
-  return {
-    user,
-    profile: (profile as SessionProfile | null) ?? null,
-    supabase,
-  }
+// Keyed by the verified session object, so profile reads are shared even when
+// React's request cache is unavailable (for example during server actions).
+const sessionContexts = new WeakMap<VerifiedSession, Promise<SessionContext>>()
+
+/** Load the profile for an identity that has already been verified. */
+export function getSessionContextForVerified(
+  verified: VerifiedSession
+): Promise<SessionContext> {
+  const existing = sessionContexts.get(verified)
+  if (existing) return existing
+
+  const pending = (async (): Promise<SessionContext> => {
+    const { user, supabase } = verified
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("full_name, onboarding_completed, must_reset_password")
+      .eq("id", user.id)
+      .maybeSingle()
+
+    return {
+      user,
+      profile: (profile as SessionProfile | null) ?? null,
+      supabase,
+    }
+  })()
+  sessionContexts.set(verified, pending)
+  return pending
+}
+
+/** Per-request session shared by tool-auth / onboarding. */
+export const getSessionContext = cache(async (): Promise<SessionContext | null> => {
+  const verified = await getVerifiedSession()
+  if (!verified) return null
+  return getSessionContextForVerified(verified)
 })

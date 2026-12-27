@@ -104,9 +104,6 @@ export async function processEudrValutazione(
 ): Promise<{ redirectUrl?: string; error?: string }> {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: "Non autenticato" }
-
   try {
     const { sessionOwnerId } = await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
 

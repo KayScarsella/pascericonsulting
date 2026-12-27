@@ -1,5 +1,6 @@
 'use server'
 
+import type { User } from '@supabase/supabase-js'
 import { createClient } from '@infra/supabase/server'
 import { createServiceRoleClient } from '@infra/supabase/admin'
 import type { Json } from '@core/types/supabase'
@@ -342,13 +343,10 @@ async function runDueDiligenceWithNormalized(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { error: 'Non autenticato' }
-
+  let user: User
   try {
-    await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
+    const access = await validateSessionAccess(supabase, EUDR_TOOL_ID, sessionId)
+    user = access.user
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Accesso negato' }
   }
