@@ -5,7 +5,7 @@ import { cookies } from "next/headers"
 import { Database } from "@core/types/supabase"
 import { revalidatePath } from "next/cache"
 import { getToolAccessForVerifiedSession, type ToolAccess } from "@core/rbac/tool-auth"
-import { getVerifiedSession } from "@core/session-context"
+import { getServerVerifiedSession } from "@core/session-context"
 import { removePreviousDueDiligenceRuns } from "@/features/eudr-due-diligence/storage/cleanupSessionRuns"
 
 /**
@@ -30,7 +30,7 @@ export async function deleteRecords(ids: string[]) {
   try {
     if (ids.length === 0) return { success: true }
 
-    const verified = await getVerifiedSession()
+    const verified = await getServerVerifiedSession()
     if (!verified) return { success: false, error: "Non autenticato" }
 
     const { data: sessions, error: fetchErr } = await supabase
