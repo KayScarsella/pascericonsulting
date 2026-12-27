@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import ts from "typescript"
+import * as supabaseJs from "@supabase/supabase-js"
 
 type Row = Record<string, unknown>
 type Session = { id: string; user_id: string; tool_id: string; parent_session_id: string | null }
@@ -17,6 +18,7 @@ function session(id: string, parent: string | null = null, user = "u1", tool = "
 
 function setup(sessions: Session[], options?: {
   anonymous?: boolean
+  revoked?: boolean
   adminTools?: string[]
   serviceRoleUnavailable?: boolean
   failCleanup?: string
@@ -48,7 +50,13 @@ function setup(sessions: Session[], options?: {
     return {
       auth: {
         async getUser() {
-          return run("auth", null, () => ({ data: { user: options?.anonymous ? null : { id: "u1" } } }))
+          return run("auth", null, () => ({
+            data: { user: options?.anonymous || options?.revoked ? null : { id: "u1" } },
+            error: options?.revoked ? new Error("Session revoked") : null,
+          }))
+        },
+        async getClaims() {
+          throw new Error("Deletion must verify the user with getUser()")
         },
       },
       from(table: string) {
@@ -124,7 +132,17 @@ function setup(sessions: Session[], options?: {
   const userClient = client()
   const serviceClient = client()
   const modules: Record<string, unknown> = {
-    "@supabase/ssr": { createServerClient: () => userClient },
+    "@supabase/ssr": {
+      createServerClient(_url: string, _key: string, config: { global?: { fetch?: unknown } }) {
+        assert.equal(
+          config.global?.fetch,
+          (modules["@infra/supabase/timeout-fetch"] as typeof import("@infra/supabase/timeout-fetch")).supabaseFetch,
+        )
+        return userClient
+      },
+    },
+    "@supabase/supabase-js": supabaseJs,
+    react: { cache: <T,>(fn: T) => fn },
     "next/headers": { cookies: async () => ({ getAll: () => [] }) },
     "next/cache": {
       revalidatePath(route: string) {
@@ -132,9 +150,13 @@ function setup(sessions: Session[], options?: {
       },
     },
     "@core/rbac/tool-auth": {
-      getToolAccess(tool: string) {
+      getToolAccessForVerifiedSession(tool: string, verified: { user: { id: string }; supabase: unknown }) {
+        assert.equal(verified.user.id, "u1")
+        assert.equal(verified.supabase, userClient)
         return run("access", tool, () => ({
           role: options?.adminTools?.includes(tool) ? "admin" : "standard",
+          userId: verified.user.id,
+          isToolActive: true,
         }))
       },
     },
@@ -165,18 +187,26 @@ function setup(sessions: Session[], options?: {
     },
   }
 
-  const source = fs.readFileSync(path.join(process.cwd(), "src/actions/actions.ts"), "utf8")
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 },
-  }).outputText
-  const loaded = {
-    exports: {} as { deleteRecords: (ids: string[]) => Promise<{ success: boolean; error?: string }> },
-  }
   const requireMock = (name: string) => {
     if (!(name in modules)) throw new Error(`Unexpected import: ${name}`)
     return modules[name]
   }
-  new Function("require", "module", "exports", compiled)(requireMock, loaded, loaded.exports)
+  function load<T>(file: string): T {
+    const source = fs.readFileSync(path.join(process.cwd(), file), "utf8")
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 },
+    }).outputText
+    const loaded = { exports: {} as T }
+    new Function("require", "module", "exports", compiled)(requireMock, loaded, loaded.exports)
+    return loaded.exports
+  }
+  modules["@infra/supabase/timeout-fetch"] = load("infra/supabase/timeout-fetch.ts")
+  modules["@core/session-context"] = load("core/session-context.ts")
+  const loaded = {
+    exports: load<{ deleteRecords: (ids: string[]) => Promise<{ success: boolean; error?: string }> }>(
+      "src/actions/actions.ts",
+    ),
+  }
 
   const starts = (name: string) => events.filter((e) => e.name === name && e.phase === "start")
   const index = (name: string, phase: "start" | "end") => {
@@ -290,6 +320,7 @@ test("deleteRecords limits storage cleanup to four concurrent sessions", async (
 test("deleteRecords rejects unauthenticated and unauthorized requests before further reads", async () => {
   const cases = [
     { h: setup([session("a")], { anonymous: true }), ids: ["a"] },
+    { h: setup([session("a")], { revoked: true }), ids: ["a"] },
     { h: setup([session("a"), session("b", null, "u2")]), ids: ["a", "b"] },
     {
       h: setup([session("a", null, "u2", "timber")], { adminTools: ["eudr"] }),
