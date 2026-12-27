@@ -10,6 +10,7 @@
 
 import { ensureEarthEngineInitialized } from './initialize'
 import type { LossYearHistogram } from '../../types/due-diligence-run'
+import { withEarthEngineSlot } from './slotLedger'
 
 type EarthEngineHistogramClient = {
   Geometry: (value: unknown) => { area: (opts: { maxError: number }) => { getInfo: (cb: (result: unknown, error?: Error) => void) => void } }
@@ -39,15 +40,19 @@ export interface ForestLossRunResult {
 
 /** Promisify EE getInfo — callback signature is (result, error). */
 function getInfoPromise(computed: { getInfo: (cb: (result: unknown, error?: Error) => void) => void }): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    computed.getInfo((result: unknown, error?: Error) => {
-      if (error) {
-        reject(error)
-        return
-      }
-      resolve(result)
-    })
-  })
+  return withEarthEngineSlot(
+    'analysis',
+    () =>
+      new Promise((resolve, reject) => {
+        computed.getInfo((result: unknown, error?: Error) => {
+          if (error) {
+            reject(error)
+            return
+          }
+          resolve(result)
+        })
+      })
+  )
 }
 
 /**

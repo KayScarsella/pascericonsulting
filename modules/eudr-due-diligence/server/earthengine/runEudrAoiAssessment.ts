@@ -16,7 +16,13 @@
 import { ensureEarthEngineInitialized } from './initialize'
 import { HANSEN_ASSET, PIXEL_AREA_M2 } from './runForestLossForAoi'
 import type { LossYearHistogram } from '../../types/due-diligence-run'
-import { batchAoiGeometries, type AoiGeometry } from '../../prepareAoiGeometry'
+import {
+  batchAoiGeometries,
+  inspectAoiBatchCaps,
+  type AoiGeometry,
+} from '../../prepareAoiGeometry'
+import { runFifoReduceQueue } from './aoiReduceQueue'
+import { getProcessSlotLedger, withEarthEngineSlot } from './slotLedger'
 import {
   JRC_GFC2020_ASSET,
   JRC_GFC2020_SUBTYPES_ASSET,
@@ -75,20 +81,33 @@ export const HANSEN_POST_EUDR_MIN_BAND = 21
 /** GFT Map value for planted / plantation forest. */
 const GFT_PLANTED_MAP_VALUE = 20
 
-type BatchSums = {
+export type BatchSums = {
   areaM2: number
   histAll: LossYearHistogram
   forestM2: number
   histRefined: LossYearHistogram
 }
 
+export function emptyBatchSums(): BatchSums {
+  return {
+    areaM2: 0,
+    histAll: {},
+    forestM2: 0,
+    histRefined: {},
+  }
+}
+
 function getInfoPromise(computed: EarthEngineComputed): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    computed.getInfo((result: unknown, error?: Error) => {
-      if (error) reject(error)
-      else resolve(result)
-    })
-  })
+  return withEarthEngineSlot(
+    'analysis',
+    () =>
+      new Promise((resolve, reject) => {
+        computed.getInfo((result: unknown, error?: Error) => {
+          if (error) reject(error)
+          else resolve(result)
+        })
+      })
+  )
 }
 
 function emptyHistogram(): LossYearHistogram {
@@ -183,7 +202,7 @@ function requireFeatures(raw: unknown, label: string): void {
   }
 }
 
-function mergeSums(left: BatchSums, right: BatchSums): BatchSums {
+export function mergeSums(left: BatchSums, right: BatchSums): BatchSums {
   const histAll = { ...left.histAll }
   const histRefined = { ...left.histRefined }
   addHistogram(histAll, right.histAll)
@@ -196,8 +215,25 @@ function mergeSums(left: BatchSums, right: BatchSums): BatchSums {
   }
 }
 
+/** Somma i batch nell'ordine di batchAoiGeometries, non nell'ordine di arrivo. */
+export function foldBatchSumsInOrder(parts: BatchSums[]): BatchSums {
+  let sums = emptyBatchSums()
+  for (const part of parts) sums = mergeSums(sums, part)
+  return sums
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+export function isEarthEngineSlotExhaustion(error: unknown): boolean {
+  const message = errorMessage(error).toLowerCase()
+  return (
+    message.includes('too many concurrent aggregations') ||
+    message.includes('http 429') ||
+    message.includes('error 429') ||
+    /\b429\b/.test(message)
+  )
 }
 
 export interface EudrAoiAssessmentResult {
@@ -317,13 +353,30 @@ async function reduceBatch(ee: EarthEngineClient, geometries: AoiGeometry[]): Pr
   }
 }
 
+async function retryReduceAfterSlotExhaustion(
+  ee: EarthEngineClient,
+  geometries: AoiGeometry[]
+): Promise<BatchSums> {
+  const ledger = getProcessSlotLedger()
+  if (ledger.estimateFree() < 1) await ledger.waitForSlot()
+  return reduceBatch(ee, geometries)
+}
+
 /** Se il batch è troppo pesante, lo divide a metà finché resta una sola particella. */
 async function reduceBatchOrSplit(ee: EarthEngineClient, geometries: AoiGeometry[]): Promise<BatchSums> {
   try {
     return await reduceBatch(ee, geometries)
   } catch (error) {
+    let failure = error
+    if (isEarthEngineSlotExhaustion(error)) {
+      try {
+        return await retryReduceAfterSlotExhaustion(ee, geometries)
+      } catch (retryError) {
+        failure = retryError
+      }
+    }
     if (geometries.length <= 1) {
-      throw new Error(`JRC GFC2020 non disponibile: ${errorMessage(error)}`)
+      throw new Error(`JRC GFC2020 non disponibile: ${errorMessage(failure)}`)
     }
     const mid = Math.ceil(geometries.length / 2)
     const left = await reduceBatchOrSplit(ee, geometries.slice(0, mid))
@@ -378,56 +431,54 @@ async function reducePlantedRefinedLossPixels(
   return sumHistogram(sumFeatureHistograms(raw))
 }
 
-/**
- * Ettari e istogrammi sommati per particella (reduceRegions sull’AOI, non sul viewport).
- * Poligoni overlapping in upload sono già bloccati; i buffer punti vengono dissolti prima
- * di arrivare qui — altrimenti particelle sovrapposte conterebbero due volte.
- */
-export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promise<EudrAoiAssessmentResult> {
-  const geometries = aoiGeometries.filter(
-    (geometry) => geometry.type === 'Polygon' || geometry.type === 'MultiPolygon'
-  )
-  if (geometries.length === 0) {
-    throw new Error('JRC GFC2020 non disponibile: nessuna geometria poligonale da analizzare.')
-  }
+export type SubtypeCollection = {
+  counts: Record<string, number>
+  ok: boolean
+  error?: string
+}
 
-  await ensureEarthEngineInitialized()
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const ee = require('@google/earthengine') as EarthEngineClient
+export type PlantedCollection = {
+  pixels: number
+  ok: boolean
+}
 
-  let sums: BatchSums = {
-    areaM2: 0,
-    histAll: {},
-    forestM2: 0,
-    histRefined: {},
-  }
-  const subtypeCounts: Record<string, number> = {}
-  let subtypesOk = true
-  let subtypesError: string | undefined
-  let plantedRefinedPixels = 0
-  let plantedLossOk = true
-
-  for (const batch of batchAoiGeometries(geometries)) {
-    const part = await reduceBatchOrSplit(ee, batch)
-    sums = mergeSums(sums, part)
-    if (subtypesOk) {
-      try {
-        addHistogram(subtypeCounts, await reduceSubtypes(ee, batch))
-      } catch (error) {
-        subtypesOk = false
-        subtypesError = errorMessage(error)
-      }
-    }
-    if (plantedLossOk) {
-      try {
-        plantedRefinedPixels += await reducePlantedRefinedLossPixels(ee, batch)
-      } catch {
-        plantedLossOk = false
-        plantedRefinedPixels = 0
-      }
+/** Subtypes in ordine batch: al primo fallimento si fermano i batch successivi. */
+export async function collectSubtypesInBatchOrder(
+  batches: AoiGeometry[][],
+  reduceOne: (batch: AoiGeometry[]) => Promise<Record<string, number>>
+): Promise<SubtypeCollection> {
+  const counts: Record<string, number> = {}
+  for (const batch of batches) {
+    try {
+      addHistogram(counts, await reduceOne(batch))
+    } catch (error) {
+      return { counts, ok: false, error: errorMessage(error) }
     }
   }
+  return { counts, ok: true }
+}
 
+/** Planted in ordine batch: al primo fallimento il conteggio torna a 0. */
+export async function collectPlantedInBatchOrder(
+  batches: AoiGeometry[][],
+  reduceOne: (batch: AoiGeometry[]) => Promise<number>
+): Promise<PlantedCollection> {
+  let pixels = 0
+  for (const batch of batches) {
+    try {
+      pixels += await reduceOne(batch)
+    } catch {
+      return { pixels: 0, ok: false }
+    }
+  }
+  return { pixels, ok: true }
+}
+
+function buildAssessmentResult(
+  sums: BatchSums,
+  subtypes: SubtypeCollection,
+  planted: PlantedCollection
+): EudrAoiAssessmentResult {
   const aoi_area_ha = sums.areaM2 / 10000
   const forest_2020_ha_in_aoi = sums.forestM2 / 10000
   const forest_2020_pct_aoi = aoi_area_ha > 0 ? (forest_2020_ha_in_aoi / aoi_area_ha) * 100 : null
@@ -435,22 +486,22 @@ export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promis
   const loss_pixel_count_on_forest_2020_post_eudr = sumHistogram(sums.histRefined)
   const loss_on_forest_2020_post_eudr_ha =
     (loss_pixel_count_on_forest_2020_post_eudr * PIXEL_AREA_M2) / 10000
-  const loss_on_planted_2020_post_eudr_ha = plantedLossOk
-    ? (plantedRefinedPixels * PIXEL_AREA_M2) / 10000
+  const loss_on_planted_2020_post_eudr_ha = planted.ok
+    ? (planted.pixels * PIXEL_AREA_M2) / 10000
     : null
   const planted_share_of_refined_loss =
-    plantedLossOk && loss_on_forest_2020_post_eudr_ha > 0
+    planted.ok && loss_on_forest_2020_post_eudr_ha > 0
       ? Math.min(1, loss_on_planted_2020_post_eudr_ha! / loss_on_forest_2020_post_eudr_ha)
-      : plantedLossOk && loss_on_forest_2020_post_eudr_ha === 0
+      : planted.ok && loss_on_forest_2020_post_eudr_ha === 0
         ? 0
         : null
 
-  const c1 = Number(subtypeCounts['1']) || 0
-  const c10 = Number(subtypeCounts['10']) || 0
-  const c20 = Number(subtypeCounts['20']) || 0
+  const c1 = Number(subtypes.counts['1']) || 0
+  const c10 = Number(subtypes.counts['10']) || 0
+  const c20 = Number(subtypes.counts['20']) || 0
   const toHa = (n: number) => (n * SUBTYPES_PIXEL_M2) / 10000
   const typedTotal = c1 + c10 + c20
-  const forest_types_2020: EudrAoiAssessmentResult['forest_types_2020'] = subtypesOk
+  const forest_types_2020: EudrAoiAssessmentResult['forest_types_2020'] = subtypes.ok
     ? {
         dataset_id: JRC_GFC2020_SUBTYPES_ASSET,
         ha_naturally_regenerating: typedTotal > 0 ? toHa(c1) : null,
@@ -466,7 +517,7 @@ export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promis
         ha_planted: null,
         ha_forest_typed_total: null,
         ok: false,
-        ...(subtypesError ? { error: subtypesError } : {}),
+        ...(subtypes.error ? { error: subtypes.error } : {}),
       }
 
   return {
@@ -488,4 +539,71 @@ export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promis
     jrc_assessment_ok: true,
     forest_types_2020,
   }
+}
+
+/**
+ * Ettari e istogrammi sommati per particella (reduceRegions sull’AOI, non sul viewport).
+ * Poligoni overlapping in upload sono già bloccati; i buffer punti vengono dissolti prima
+ * di arrivare qui — altrimenti particelle sovrapposte conterebbero due volte.
+ */
+export async function runEudrAoiAssessment(aoiGeometries: AoiGeometry[]): Promise<EudrAoiAssessmentResult> {
+  const geometries = aoiGeometries.filter(
+    (geometry) => geometry.type === 'Polygon' || geometry.type === 'MultiPolygon'
+  )
+  if (geometries.length === 0) {
+    throw new Error('JRC GFC2020 non disponibile: nessuna geometria poligonale da analizzare.')
+  }
+
+  inspectAoiBatchCaps(geometries)
+  const batches = batchAoiGeometries(geometries)
+
+  await ensureEarthEngineInitialized()
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ee = require('@google/earthengine') as EarthEngineClient
+
+  if (batches.length <= 1) {
+    let sums = emptyBatchSums()
+    const subtypeCounts: Record<string, number> = {}
+    let subtypesOk = true
+    let subtypesError: string | undefined
+    let plantedRefinedPixels = 0
+    let plantedLossOk = true
+
+    for (const batch of batches) {
+      const part = await reduceBatchOrSplit(ee, batch)
+      sums = mergeSums(sums, part)
+      if (subtypesOk) {
+        try {
+          addHistogram(subtypeCounts, await reduceSubtypes(ee, batch))
+        } catch (error) {
+          subtypesOk = false
+          subtypesError = errorMessage(error)
+        }
+      }
+      if (plantedLossOk) {
+        try {
+          plantedRefinedPixels += await reducePlantedRefinedLossPixels(ee, batch)
+        } catch {
+          plantedLossOk = false
+          plantedRefinedPixels = 0
+        }
+      }
+    }
+
+    return buildAssessmentResult(
+      sums,
+      { counts: subtypeCounts, ok: subtypesOk, ...(subtypesError ? { error: subtypesError } : {}) },
+      { pixels: plantedRefinedPixels, ok: plantedLossOk }
+    )
+  }
+
+  const parts = await runFifoReduceQueue(batches.length, (index) =>
+    reduceBatchOrSplit(ee, batches[index])
+  )
+  const sums = foldBatchSumsInOrder(parts)
+  const subtypes = await collectSubtypesInBatchOrder(batches, (batch) => reduceSubtypes(ee, batch))
+  const planted = await collectPlantedInBatchOrder(batches, (batch) =>
+    reducePlantedRefinedLossPixels(ee, batch)
+  )
+  return buildAssessmentResult(sums, subtypes, planted)
 }

@@ -5,6 +5,7 @@
 
 import { ensureEarthEngineInitialized } from './initialize'
 import { getJrcForest2020LayerSpec } from './aoiMapLayerSpecs'
+import { withEarthEngineSlot } from './slotLedger'
 
 type EarthEngineMapClient = {
   Image: (image: unknown) => {
@@ -24,14 +25,18 @@ function getMapIdPromise(
   image: unknown,
   visParams: Record<string, unknown>
 ): Promise<{ urlFormat: string }> {
-  return new Promise((resolve, reject) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const ee = require('@google/earthengine') as EarthEngineMapClient
-    ee.Image(image).getMapId(visParams, (mapId: { urlFormat?: string } | null, error?: Error) => {
-      if (error || !mapId?.urlFormat) reject(error || new Error('getMapId failed'))
-      else resolve(mapId as { urlFormat: string })
-    })
-  })
+  return withEarthEngineSlot(
+    'map',
+    () =>
+      new Promise((resolve, reject) => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const ee = require('@google/earthengine') as EarthEngineMapClient
+        ee.Image(image).getMapId(visParams, (mapId: { urlFormat?: string } | null, error?: Error) => {
+          if (error || !mapId?.urlFormat) reject(error || new Error('getMapId failed'))
+          else resolve(mapId as { urlFormat: string })
+        })
+      })
+  )
 }
 
 export async function getJrcForest2020TilesForAoi(aoiGeometry: unknown): Promise<Forest2020TilesResult> {

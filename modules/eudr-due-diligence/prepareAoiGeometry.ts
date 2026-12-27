@@ -232,6 +232,43 @@ export function batchAoiGeometries<T extends { coordinates: unknown }>(geometrie
   return batches
 }
 
+export type AoiBatchInspection = {
+  batchCount: number
+  oversizeSingleIndexes: number[]
+}
+
+/**
+ * Misura i pezzi già prodotti da batchAoiGeometries sulle geometrie post-simplify/dissolve.
+ * Un batch con più geometrie deve stare nei tre tetti. Una geometria singola oltre tetto resta sola.
+ */
+export function inspectAoiBatchCaps(
+  geometries: Array<{ coordinates: unknown }>
+): AoiBatchInspection {
+  const batches = batchAoiGeometries(geometries)
+  const oversizeSingleIndexes: number[] = []
+  batches.forEach((batch, index) => {
+    let vertices = 0
+    for (const geometry of batch) vertices += countVertices(geometry.coordinates)
+    const bboxKm2 = aoiBoundingBoxAreaKm2(batch)
+    if (batch.length > AOI_BATCH_MAX_FEATURES) {
+      throw new Error(`Batch AOI oltre il tetto di ${AOI_BATCH_MAX_FEATURES} feature.`)
+    }
+    if (batch.length > 1 && vertices > AOI_BATCH_MAX_VERTICES) {
+      throw new Error(`Batch AOI oltre il tetto di ${AOI_BATCH_MAX_VERTICES} vertici.`)
+    }
+    if (batch.length > 1 && bboxKm2 > AOI_BATCH_MAX_BBOX_KM2) {
+      throw new Error(`Batch AOI oltre il tetto di ${AOI_BATCH_MAX_BBOX_KM2} km².`)
+    }
+    if (
+      batch.length === 1 &&
+      (vertices > AOI_BATCH_MAX_VERTICES || bboxKm2 > AOI_BATCH_MAX_BBOX_KM2)
+    ) {
+      oversizeSingleIndexes.push(index)
+    }
+  })
+  return { batchCount: batches.length, oversizeSingleIndexes }
+}
+
 /**
  * MultiPolygon di tutte le parti, senza dissolvere.
  * Serve solo al clip delle tile: il calcolo del rischio usa i batch, non questa unione.

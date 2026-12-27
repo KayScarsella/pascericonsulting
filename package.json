@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test \"core/**/*.test.ts\" \"modules/auth/**/*.test.ts\" \"modules/eudr/**/*.test.ts\" \"modules/eudr-due-diligence/*.test.ts\" \"modules/eudr-due-diligence/server/earthengine/parseReduceRegions.test.ts\" \"modules/fsc/**/*.test.ts\" \"modules/timber/**/*.test.ts\" \"src/actions/**/*.test.ts\""
+    "test": "tsx --test \"core/**/*.test.ts\" \"modules/auth/**/*.test.ts\" \"modules/eudr/**/*.test.ts\" \"modules/eudr-due-diligence/*.test.ts\" \"modules/eudr-due-diligence/server/earthengine/parseReduceRegions.test.ts\" \"modules/eudr-due-diligence/server/earthengine/slotLedger.test.ts\" \"modules/eudr-due-diligence/server/earthengine/aoiReduceQueue.test.ts\" \"modules/eudr-due-diligence/server/earthengine/aoiParallelAssessment.test.ts\" \"modules/fsc/**/*.test.ts\" \"modules/timber/**/*.test.ts\" \"src/actions/**/*.test.ts\""
   },
   "dependencies": {
     "@google/earthengine": "^0.1.185",
