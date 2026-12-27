@@ -2,7 +2,7 @@
 
 import { SupabaseClient } from "@supabase/supabase-js"
 import { Database, TablesInsert, Json } from "@core/types/supabase"
-import { assertToolAccess } from "@core/rbac/tool-auth"
+import { assertToolAccessWithUser } from "@core/rbac/tool-auth"
 import { createClient } from "@infra/supabase/server"
 import { TIMBER_TOOL_ID } from "@core/constants"
 import { touchEudrResponses } from "@/lib/eudr-cache"
@@ -15,25 +15,21 @@ async function getSupabase() {
   return createClient()
 }
 
-async function requirePremiumAccess(toolId: string) {
-  const auth = await assertToolAccess(toolId)
-  if (!auth.ok) throw new Error("Accesso negato: Utente non autorizzato")
-  if (auth.data.role === 'standard') {
-    throw new Error("Accesso negato: Questa funzionalità richiede un piano Premium")
-  }
-  return auth.data.role
-}
-
 // 🛠️ FIX: supabase tipizzato correttamente invece di 'any'
 export async function validateSessionAccess(
   supabase: SupabaseClient<Database>,
   toolId: string,
   sessionId: string
 ) {
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error("Non autenticato")
-
-  await requirePremiumAccess(toolId)
+  const auth = await assertToolAccessWithUser(toolId)
+  if (!auth.ok) {
+    if (auth.unauthenticated) throw new Error("Non autenticato")
+    throw new Error("Accesso negato: Utente non autorizzato")
+  }
+  if (auth.data.role === 'standard') {
+    throw new Error("Accesso negato: Questa funzionalità richiede un piano Premium")
+  }
+  const user = auth.user
 
   const { data: session, error } = await supabase
     .from('assessment_sessions')
@@ -44,11 +40,8 @@ export async function validateSessionAccess(
 
   if (error || !session) throw new Error("Sessione non trovata o non valida")
 
-  if (session.user_id !== user.id) {
-    const auth = await assertToolAccess(toolId)
-    if (!auth.ok || auth.data.role !== 'admin') {
-      throw new Error("Accesso negato: Non hai i permessi per modificare questa sessione")
-    }
+  if (session.user_id !== user.id && auth.data.role !== 'admin') {
+    throw new Error("Accesso negato: Non hai i permessi per modificare questa sessione")
   }
 
   return { user, sessionOwnerId: session.user_id }

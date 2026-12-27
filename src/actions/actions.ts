@@ -5,7 +5,8 @@ import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeo
 import { cookies } from "next/headers"
 import { Database } from "@core/types/supabase"
 import { revalidatePath } from "next/cache"
-import { getToolAccess } from "@core/rbac/tool-auth"
+import { getToolAccessForVerifiedSession, type ToolAccess } from "@core/rbac/tool-auth"
+import { getServerVerifiedSession } from "@core/session-context"
 import { removePreviousDueDiligenceRuns } from "@/features/eudr-due-diligence/storage/cleanupSessionRuns"
 
 /**
@@ -30,8 +31,8 @@ export async function deleteRecords(ids: string[]) {
   try {
     if (ids.length === 0) return { success: true }
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { success: false, error: "Non autenticato" }
+    const verified = await getServerVerifiedSession()
+    if (!verified) return { success: false, error: "Non autenticato" }
 
     const { data: sessions, error: fetchErr } = await supabase
       .from('assessment_sessions')
@@ -41,16 +42,16 @@ export async function deleteRecords(ids: string[]) {
     if (fetchErr || !sessions?.length) return { success: false, error: "Sessione non trovata" }
 
     const toolIds = [...new Set(sessions.map((s) => s.tool_id))]
-    const adminByTool = new Map<string, boolean>()
+    const accessByTool = new Map<string, ToolAccess>()
     for (const toolId of toolIds) {
-      const { role } = await getToolAccess(toolId)
-      adminByTool.set(toolId, role === 'admin')
+      accessByTool.set(toolId, await getToolAccessForVerifiedSession(toolId, verified))
     }
 
     const allowedIds = new Set<string>()
     for (const s of sessions) {
-      const isOwner = s.user_id === user.id
-      const isAdmin = adminByTool.get(s.tool_id) === true
+      const access = accessByTool.get(s.tool_id)
+      const isOwner = access !== undefined && s.user_id === access.userId
+      const isAdmin = access?.role === 'admin'
       if (isOwner || isAdmin) allowedIds.add(s.id)
     }
 
