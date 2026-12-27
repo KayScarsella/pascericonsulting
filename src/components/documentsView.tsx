@@ -58,16 +58,30 @@ export async function ToolDocumentsView({
     error: { message: string } | null
   } = { data: null, error: null }
 
-  // ACL cartella prima del listing figli (evita lavoro inutile se locked/inesistente).
+  let documentsPromise: ReturnType<typeof getCachedDocumentsListing>
+
   if (currentFolderId) {
     queryCount += 1
     const supabase = createServiceRoleClient()
-    folderResult = await supabase
-      .from("documents")
-      .select("id, name, type, parent_id, allowed_roles, min_role")
-      .eq("id", currentFolderId)
-      .eq("tool_id", toolId)
-      .maybeSingle()
+    // Supabase query builders start only when awaited or converted to a promise.
+    const folderPromise = Promise.resolve(
+      supabase
+        .from("documents")
+        .select("id, name, type, parent_id, allowed_roles, min_role")
+        .eq("id", currentFolderId)
+        .eq("tool_id", toolId)
+        .maybeSingle()
+    )
+
+    // Tool access is already verified. Keep the listing on the server until
+    // the folder permissions below have been checked.
+    documentsPromise = (async () =>
+      getCachedDocumentsListing(toolId, currentFolderId))()
+    // A failed speculative listing must not override an early folder response
+    // or cause an unhandled rejection. Authorized folders still await it below.
+    documentsPromise.catch(() => {})
+
+    folderResult = await folderPromise
 
     if (folderResult.error) {
       console.error("[documents] folder lookup failed:", folderResult.error.message)
@@ -104,10 +118,12 @@ export async function ToolDocumentsView({
         </div>
       )
     }
+  } else {
+    documentsPromise = getCachedDocumentsListing(toolId, currentFolderId)
   }
 
   queryCount += 1
-  const documents = await getCachedDocumentsListing(toolId, currentFolderId)
+  const documents = await documentsPromise
 
   const parentFolderId = folderResult.data?.parent_id ?? null
   const parentAllowedRoles = folderResult.data
