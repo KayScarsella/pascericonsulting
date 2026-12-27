@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '@core/types/supabase'
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 
 /**
  * Server-only client with the service role key. Never import from client components.
@@ -11,7 +12,8 @@ export function createServiceRoleClient() {
   if (!url || !key) {
     throw new Error('SUPABASE_SERVICE_ROLE_KEY o NEXT_PUBLIC_SUPABASE_URL mancanti')
   }
-  return createClient<Database>(url, key, {
+  return withSupabaseRefreshTimeout(createClient<Database>(url, key, {
+    global: { fetch: supabaseFetch },
     auth: { autoRefreshToken: false, persistSession: false },
-  })
+  }))
 }

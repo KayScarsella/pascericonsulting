@@ -1,6 +1,7 @@
 import { getToolAccess } from "@core/rbac/tool-auth"
 import { TIMBER_TOOL_ID } from "@core/constants"
 import { createServerClient } from "@supabase/ssr"
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 import { cookies } from "next/headers"
 import { Database } from "@core/types/supabase"
 import { redirect } from "next/navigation"
@@ -19,11 +20,11 @@ export default async function MitigazionePage({
     const sessionId = params.session_id as string | undefined
 
     const cookieStore = await cookies()
-    const supabase = createServerClient<Database>(
+    const supabase = withSupabaseRefreshTimeout(createServerClient<Database>(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { cookies: { getAll: () => cookieStore.getAll(), setAll: () => { } } }
-    )
+        { global: { fetch: supabaseFetch }, cookies: { getAll: () => cookieStore.getAll(), setAll: () => { } } }
+    ))
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) redirect('/login')

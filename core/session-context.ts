@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr"
+import { supabaseFetch, withSupabaseRefreshTimeout } from '@infra/supabase/timeout-fetch'
 import { cookies } from "next/headers"
 import { cache } from "react"
 import type { JwtPayload, User } from "@supabase/supabase-js"
@@ -52,10 +53,11 @@ function userFromClaims(claims: JwtPayload): User | null {
 export const getSessionContext = cache(async (): Promise<SessionContext | null> => {
   const cookieStore = await cookies()
 
-  const supabase = createServerClient<Database>(
+  const supabase = withSupabaseRefreshTimeout(createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: supabaseFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll()
@@ -71,7 +73,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
         },
       },
     }
-  )
+  ))
 
   const { data, error: claimsError } = await supabase.auth.getClaims()
 
