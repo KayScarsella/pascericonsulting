@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import ts from "typescript"
+import * as supabaseJs from "@supabase/supabase-js"
 
 type Row = Record<string, unknown>
 // The harness loads several unrelated modules through the same mock registry.
@@ -167,6 +168,7 @@ function setup(options: Options = {}) {
   const cleanup: string[] = []
   const mocks: Record<string, unknown> = {
     react: { cache },
+    "@supabase/supabase-js": supabaseJs,
     "next/headers": { cookies: async () => ({ getAll: () => [], set() {} }) },
     "next/navigation": {
       redirect(to: string) { throw new Error(`redirect:${to}`) },
@@ -195,6 +197,7 @@ function setup(options: Options = {}) {
     "@core/session-context": "core/session-context.ts",
     "@core/rbac/tool-auth": "core/rbac/tool-auth.ts",
     "@core/action-result": "core/action-result.ts",
+    "@infra/supabase/timeout-fetch": "infra/supabase/timeout-fetch.ts",
     "@/actions/questions": "src/actions/questions.ts",
   }
 
