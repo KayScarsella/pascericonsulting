@@ -30,6 +30,7 @@ export async function runFifoReduceQueue<T>(
   let nextIndex = 0
   let active = 0
   let firstError: unknown = null
+  let firstErrorIndex = Infinity
   let settled = false
   let waiting = false
 
@@ -77,7 +78,11 @@ export async function runFifoReduceQueue<T>(
               pump()
             },
             (error) => {
-              if (firstError == null) firstError = error
+              // Preserve the error that sequential processing would have returned.
+              if (index < firstErrorIndex) {
+                firstErrorIndex = index
+                firstError = error
+              }
               active -= 1
               pump()
             }

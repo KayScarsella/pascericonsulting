@@ -442,19 +442,67 @@ export type PlantedCollection = {
   ok: boolean
 }
 
+type BestEffortOutcome<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: unknown }
+
+/** Due batch alla volta; aggrega in ordine e attende le richieste avviate se una fallisce. */
+async function collectBestEffortInBatchOrder<T>(
+  batches: AoiGeometry[][],
+  reduceOne: (batch: AoiGeometry[]) => Promise<T>,
+  consume: (value: T) => void
+): Promise<{ ok: true } | { ok: false; error: unknown }> {
+  const resolvers: Array<(outcome: BestEffortOutcome<T>) => void> = []
+  const outcomes = batches.map(
+    () =>
+      new Promise<BestEffortOutcome<T>>((resolve) => {
+        resolvers.push(resolve)
+      })
+  )
+  let nextIndex = 0
+  let stopped = false
+
+  const worker = async () => {
+    while (!stopped && nextIndex < batches.length) {
+      const index = nextIndex++
+      try {
+        const value = await reduceOne(batches[index])
+        resolvers[index]({ ok: true, value })
+      } catch (error) {
+        stopped = true
+        resolvers[index]({ ok: false, error })
+      }
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(2, batches.length) }, () => worker())
+  try {
+    for (let index = 0; index < batches.length; index++) {
+      const outcome = await outcomes[index]
+      if (!outcome.ok) return { ok: false, error: outcome.error }
+      try {
+        consume(outcome.value)
+      } catch (error) {
+        return { ok: false, error }
+      }
+    }
+    return { ok: true }
+  } finally {
+    stopped = true
+    await Promise.all(workers)
+  }
+}
+
 /** Subtypes in ordine batch: al primo fallimento si fermano i batch successivi. */
 export async function collectSubtypesInBatchOrder(
   batches: AoiGeometry[][],
   reduceOne: (batch: AoiGeometry[]) => Promise<Record<string, number>>
 ): Promise<SubtypeCollection> {
   const counts: Record<string, number> = {}
-  for (const batch of batches) {
-    try {
-      addHistogram(counts, await reduceOne(batch))
-    } catch (error) {
-      return { counts, ok: false, error: errorMessage(error) }
-    }
-  }
+  const result = await collectBestEffortInBatchOrder(batches, reduceOne, (value) => {
+    addHistogram(counts, value)
+  })
+  if (!result.ok) return { counts, ok: false, error: errorMessage(result.error) }
   return { counts, ok: true }
 }
 
@@ -464,13 +512,10 @@ export async function collectPlantedInBatchOrder(
   reduceOne: (batch: AoiGeometry[]) => Promise<number>
 ): Promise<PlantedCollection> {
   let pixels = 0
-  for (const batch of batches) {
-    try {
-      pixels += await reduceOne(batch)
-    } catch {
-      return { pixels: 0, ok: false }
-    }
-  }
+  const result = await collectBestEffortInBatchOrder(batches, reduceOne, (value) => {
+    pixels += value
+  })
+  if (!result.ok) return { pixels: 0, ok: false }
   return { pixels, ok: true }
 }
 
