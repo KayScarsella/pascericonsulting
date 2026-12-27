@@ -120,7 +120,7 @@ export async function loginAction(formData: FormData) {
   }
 
   // Se arrivi qui, il cookie è impostato. Ora reindirizziamo.
-  redirect("/")
+  redirect("/landingPage")
 }
 
 export async function signupAction() {

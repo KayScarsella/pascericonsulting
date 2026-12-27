@@ -15,6 +15,19 @@ export async function updateSession(request: NextRequest) {
     });
   }
 
+  // The public login page does not depend on the current session.
+  // Submitting the form and opening other pages still verify authentication.
+  if (
+    request.nextUrl.pathname === "/login" &&
+    (request.method === "GET" || request.method === "HEAD")
+  ) {
+    return NextResponse.next({
+      request: {
+        headers: request.headers,
+      },
+    });
+  }
+
   let response = NextResponse.next({
     request: {
       headers: request.headers,

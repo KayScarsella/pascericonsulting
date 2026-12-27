@@ -52,6 +52,7 @@ export default function LoginPage() {
                 <Label htmlFor="password">Password</Label>
                 <Link
                   href="/auth/forgot-password"
+                  prefetch={false}
                   className="text-xs text-slate-500 underline underline-offset-2 hover:text-slate-700"
                 >
                   Password dimenticata?
