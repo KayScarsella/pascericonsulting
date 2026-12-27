@@ -31,13 +31,20 @@ import {
   type DdLastRunSnapshot,
 } from "@/features/eudr-due-diligence/aoiRiskGate"
 import type { RiskCalculationResult } from "@/lib/eudr-risk-calculator"
-import { computeEudrDdsOutcome } from "@/lib/eudr-dds-inputs"
+import { computeEudrDdsOutcome, loadEudrDdsInputs } from "@/lib/eudr-dds-inputs"
 import type { EudrDdsType } from "@core/types/session"
 import { createEudrRisultatoDeferredLoader } from "@/lib/eudr-risultato-deferred-data"
 import {
   isDdLastRunMetadataComplete,
   normalizeDdLastRunForOutcome,
 } from "@/features/eudr-due-diligence/storage/loadDdLastRunFromStorage"
+
+/** Start a read immediately; its error is rethrown when awaited in the original order. */
+function startRead<T>(read: PromiseLike<T>): Promise<T> {
+  const promise = Promise.resolve(read)
+  void promise.catch(() => undefined)
+  return promise
+}
 
 export default async function EudrRisultatoPage({
   searchParams,
@@ -93,24 +100,79 @@ export default async function EudrRisultatoPage({
   if (session.user_id !== userId && role !== "admin")
     return <div className="p-8 text-center text-red-600 font-bold">Accesso negato.</div>
 
+  // All reads below run only after verifying access to the session.
   // Profile of session owner (impersonated user when admin acts as them)
   queryCount += 1
-  const { data: userProfile } = await supabase
-    .from("profiles")
-    .select(
-      "full_name,ragione_sociale,cf_partita_iva,indirizzo,cap,citta,provincia,recapito_telefonico,email"
+  const userProfileRead = startRead(
+    supabase
+      .from("profiles")
+      .select(
+        "full_name,ragione_sociale,cf_partita_iva,indirizzo,cap,citta,provincia,recapito_telefonico,email"
+      )
+      .eq("id", session.user_id)
+      .single()
+  )
+
+  const parentSessionId = session.parent_session_id
+  const parentSessionRead = parentSessionId
+    ? startRead(
+        supabase
+          .from("assessment_sessions")
+          .select("evaluation_code")
+          .eq("id", parentSessionId)
+          .single()
+      )
+    : null
+
+  const responsesRead = startRead(
+    parentSessionId
+      ? Promise.all([
+          getCachedEudrSessionResponses(parentSessionId),
+          getCachedEudrSessionResponses(sessionId),
+        ]).then((responses) => responses.flat())
+      : getCachedEudrSessionResponses(sessionId)
+  )
+  const aoiMitigatedRead = startRead(isAoiGateMitigatedForSession(supabase, sessionId))
+
+  const answersRead = startRead(
+    responsesRead.then((responses) => {
+      const answersMap: Record<string, string | null> = {}
+      const answersJsonMap: Record<string, unknown> = {}
+      for (const r of responses) {
+        answersMap[r.question_id] = r.answer_text
+        if (r.answer_json != null) answersJsonMap[r.question_id] = r.answer_json
+      }
+      return { answersMap, answersJsonMap }
+    })
+  )
+  const ddsInputsRead = startRead(
+    answersRead.then((responses) =>
+      loadEudrDdsInputs(supabase, sessionId, parentSessionId, responses)
     )
-    .eq("id", session.user_id)
-    .single()
+  )
+
+  const headerRead = startRead(
+    answersRead.then(({ answersMap }) => {
+      // Resolve species + country for PDF header using the same approach as Timber
+      const countryId = (answersMap[EUDR_COUNTRY_PREFILL_QUESTION_IDS.PAESE_RACCOLTA] || "").trim() || null
+      const specieId = (answersMap[EUDR_COUNTRY_PREFILL_QUESTION_IDS.SPECIE] || "").trim() || null
+      return Promise.all([
+        specieId
+          ? supabase.from("species").select("common_name, scientific_name").eq("id", specieId).single()
+          : null,
+        countryId
+          ? supabase.from("country").select("country_name, conflicts").eq("id", countryId).single()
+          : null,
+      ])
+    })
+  )
+
+  const { data: userProfile } = await userProfileRead
 
   const metadata = session.metadata as Record<string, unknown> | null
   let baseEvaluationCode = session.evaluation_code ?? null
-  if (session.parent_session_id) {
-    const { data: parentSession } = await supabase
-      .from("assessment_sessions")
-      .select("evaluation_code")
-      .eq("id", session.parent_session_id)
-      .single()
+  if (parentSessionRead) {
+    const { data: parentSession } = await parentSessionRead
     if (parentSession?.evaluation_code != null) baseEvaluationCode = parentSession.evaluation_code
   }
   const nomeOperazione =
@@ -118,32 +180,12 @@ export default async function EudrRisultatoPage({
     (metadata?.operation_name as string) ||
     "Analisi Finale EUDR"
 
-  const allResponses = session.parent_session_id
-    ? (await Promise.all([
-        getCachedEudrSessionResponses(session.parent_session_id),
-        getCachedEudrSessionResponses(sessionId),
-      ])).flat()
-    : await getCachedEudrSessionResponses(sessionId)
+  const ddsResponses = await answersRead
+  const { answersMap, answersJsonMap } = ddsResponses
 
-  const answersMap: Record<string, string | null> = {}
-  const answersJsonMap: Record<string, unknown> = {}
-  for (const r of allResponses) {
-    answersMap[r.question_id] = r.answer_text
-    if (r.answer_json != null) answersJsonMap[r.question_id] = r.answer_json
-  }
-
-  // Resolve species + country for PDF header using the same approach as Timber
-  const countryId = (answersMap[EUDR_COUNTRY_PREFILL_QUESTION_IDS.PAESE_RACCOLTA] || "").trim() || null
-  const specieId = (answersMap[EUDR_COUNTRY_PREFILL_QUESTION_IDS.SPECIE] || "").trim() || null
-
-  const [speciesResult, countryResult, aoiMitigated] = await Promise.all([
-    specieId
-      ? supabase.from("species").select("common_name, scientific_name").eq("id", specieId).single()
-      : null,
-    countryId
-      ? supabase.from("country").select("country_name, conflicts").eq("id", countryId).single()
-      : null,
-    isAoiGateMitigatedForSession(supabase, sessionId),
+  const [[speciesResult, countryResult], aoiMitigated] = await Promise.all([
+    headerRead,
+    aoiMitigatedRead,
   ])
 
   const specieCommon = String(speciesResult?.data?.common_name ?? "").trim()
@@ -163,7 +205,6 @@ export default async function EudrRisultatoPage({
   })
   const metadataDdLastRun = metadata?.dd_last_run as DdLastRunSnapshot | undefined
   const metadataSnapshotComplete = isDdLastRunMetadataComplete(metadataDdLastRun)
-  const ddsResponses = { answersMap, answersJsonMap }
   // Complete metadata is resolveDdLastRun's fast branch: use it and do not touch storage.
   // Otherwise paint from the snapshot already on the session. The PDF Suspense child
   // downloads and replaces this view with the same gate applied to the resolved snapshot.
@@ -189,7 +230,7 @@ export default async function EudrRisultatoPage({
     session.parent_session_id,
     result,
     ddLastRunNormalized,
-    { aoiMitigated, responses: ddsResponses }
+    { aoiMitigated, responses: ddsResponses, preloadedInputs: await ddsInputsRead }
   )
   const displayOutcomeDescription = ddsOutcome.outcomeDescription
   const ddsType: EudrDdsType = ddsOutcome.ddsType

@@ -128,23 +128,48 @@ export type EudrDdsOutcome = {
   >
 }
 
+/** Load DDS inputs that depend only on the session and its answers. */
+export async function loadEudrDdsInputs(
+  supabase: SupabaseClient<Database>,
+  sessionId: string,
+  parentSessionId: string | null,
+  responses: EudrDdsResponseMaps
+): Promise<EudrDdsOutcome['ddsInputs']> {
+  const rootId = await resolveEudrParentSessionId(supabase, sessionId, parentSessionId)
+  const { chainComplexity, countryCount, countryRiskCodes } = await collectEudrDdsInputs(
+    supabase,
+    rootId,
+    { isRiskTrascurabile: false, responses }
+  )
+  return { chainComplexity, countryCount, countryRiskCodes }
+}
+
 export async function computeEudrDdsOutcome(
   supabase: SupabaseClient<Database>,
   sessionId: string,
   parentSessionId: string | null,
   riskResult: RiskCalculationResult,
   ddLastRun?: DdLastRunSnapshot,
-  options?: { aoiMitigated?: boolean; responses?: EudrDdsResponseMaps }
+  options?: {
+    aoiMitigated?: boolean
+    responses?: EudrDdsResponseMaps
+    preloadedInputs?: EudrDdsOutcome['ddsInputs']
+  }
 ): Promise<EudrDdsOutcome> {
   const isRiskTrascurabile = riskResult.outcome === 'accettabile'
   const aoiGateTriggered =
     Boolean(ddLastRun?.triggers_non_accettabile) && options?.aoiMitigated !== true
-  const rootId = await resolveEudrParentSessionId(supabase, sessionId, parentSessionId)
-  const ddsInputs = await collectEudrDdsInputs(supabase, rootId, {
-    isRiskTrascurabile,
-    aoiGateTriggered,
-    responses: options?.responses,
-  })
+  let ddsInputs: EudrDdsDeterminationInput
+  if (options?.preloadedInputs) {
+    ddsInputs = { ...options.preloadedInputs, isRiskTrascurabile, aoiGateTriggered }
+  } else {
+    const rootId = await resolveEudrParentSessionId(supabase, sessionId, parentSessionId)
+    ddsInputs = await collectEudrDdsInputs(supabase, rootId, {
+      isRiskTrascurabile,
+      aoiGateTriggered,
+      responses: options?.responses,
+    })
+  }
   const ddsType = determineEudrDdsType(ddsInputs)
   const outcomeDescription = buildEudrOutcomeDescription(
     riskResult.outcomeDescription,
