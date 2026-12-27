@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { LandingPrefetchCard, LandingToolLink } from "@/components/landing/LandingToolLink"
 import {
   Wrench,
   Shield,
@@ -10,7 +10,6 @@ import {
   Sparkles,
 } from "lucide-react"
 import {
-  Card,
   CardContent,
   CardDescription,
   CardFooter,
@@ -42,7 +41,8 @@ export function LandingToolCard({
   const isPreview = hasAccess && !isActive
 
   return (
-    <Card
+    <LandingPrefetchCard
+      href={hasAccess && isConfigured ? targetUrl : null}
       className={`group relative flex flex-col overflow-hidden border-slate-200 transition-all duration-300 ${
         hasAccess && isActive && isConfigured
           ? "hover:border-blue-400 hover:shadow-lg hover:shadow-blue-100/50"
@@ -138,7 +138,7 @@ export function LandingToolCard({
           targetUrl={targetUrl}
         />
       </CardFooter>
-    </Card>
+    </LandingPrefetchCard>
   )
 }
 
@@ -264,10 +264,10 @@ function ToolAction({
           className="w-full gap-2 transition-all group-hover:bg-blue-600 group-hover:text-white"
           variant={isAdmin ? "outline" : "default"}
         >
-          <Link href={targetUrl!}>
+          <LandingToolLink href={targetUrl!}>
             Apri Tool{" "}
             <ExternalLink className="h-4 w-4 opacity-50 transition-opacity group-hover:opacity-100" />
-          </Link>
+          </LandingToolLink>
         </Button>
       )
     }
@@ -287,9 +287,9 @@ function ToolAction({
           className="w-full gap-2 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
           variant="outline"
         >
-          <Link href={targetUrl!}>
+          <LandingToolLink href={targetUrl!}>
             Anteprima <ExternalLink className="h-4 w-4 opacity-70" />
-          </Link>
+          </LandingToolLink>
         </Button>
       )
     }

@@ -2,6 +2,7 @@ import { cache } from "react"
 import { redirect } from "next/navigation"
 import { createClient } from "@infra/supabase/server"
 import type { Database } from "@core/types/supabase"
+import { logRoutePerf } from "@core/perf-debug"
 
 export type LandingToolRow = Pick<
   Database["public"]["Tables"]["tools"]["Row"],
@@ -41,8 +42,10 @@ export const getLandingAuth = cache(async () => {
   return { supabase, user }
 })
 
-async function assertLandingProfileReady(): Promise<Map<string, string>> {
-  const { supabase, user } = await getLandingAuth()
+type LandingAuth = Awaited<ReturnType<typeof getLandingAuth>>
+
+async function assertLandingProfileReady(auth: LandingAuth): Promise<Map<string, string>> {
+  const { supabase, user } = auth
 
   const { data, error } = await supabase
     .from("profiles")
@@ -76,10 +79,7 @@ async function assertLandingProfileReady(): Promise<Map<string, string>> {
   return new Map((row.tool_access ?? []).map((access) => [access.tool_id, access.role]))
 }
 
-/** Catalogo completo tool — stesso payload per tutti gli utenti autenticati. */
-export const fetchAllToolsCatalog = cache(async (): Promise<ToolCatalogRow[]> => {
-  const { supabase } = await getLandingAuth()
-
+async function loadToolsCatalog({ supabase }: LandingAuth): Promise<ToolCatalogRow[]> {
   const { data, error } = await supabase
     .from("tools")
     .select("id, name, description, is_active, base_path")
@@ -91,6 +91,11 @@ export const fetchAllToolsCatalog = cache(async (): Promise<ToolCatalogRow[]> =>
   }
 
   return (data ?? []) as ToolCatalogRow[]
+}
+
+/** Catalogo completo tool — stesso payload per tutti gli utenti autenticati. */
+export const fetchAllToolsCatalog = cache(async (): Promise<ToolCatalogRow[]> => {
+  return loadToolsCatalog(await getLandingAuth())
 })
 
 function sortLandingToolItems(items: LandingToolItem[]): LandingToolItem[] {
@@ -111,10 +116,21 @@ function sortLandingToolItems(items: LandingToolItem[]): LandingToolItem[] {
 
 /** Due query in parallelo: profilo/accessi + catalogo tool. */
 export async function fetchLandingToolItems(): Promise<LandingToolItem[]> {
+  const started = Date.now()
+  const auth = await getLandingAuth()
+  const dataStarted = Date.now()
   const [accessByToolId, catalog] = await Promise.all([
-    assertLandingProfileReady(),
-    fetchAllToolsCatalog(),
+    assertLandingProfileReady(auth),
+    loadToolsCatalog(auth),
   ])
+  const finished = Date.now()
+  logRoutePerf("/landingPage/data", {
+    tab: "grid",
+    queryCount: 2,
+    durationMs: finished - started,
+    authMs: dataStarted - started,
+    dbMs: finished - dataStarted,
+  })
 
   const items: LandingToolItem[] = catalog.map(({ id, ...tool }) => {
     const role = accessByToolId.get(id) ?? null

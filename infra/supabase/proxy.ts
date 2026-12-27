@@ -72,6 +72,16 @@ export async function updateSession(request: NextRequest) {
     }
   ));
 
+  // The landing page verifies the user with Supabase Auth before loading data.
+  // Refresh and persist the session here without repeating that verification.
+  if (
+    request.nextUrl.pathname === "/landingPage" &&
+    (request.method === "GET" || request.method === "HEAD")
+  ) {
+    await supabase.auth.getSession();
+    return response;
+  }
+
   // IMPORTANTE: Questo aggiorna la sessione se scaduta
   const {
     data: { user },
