@@ -3,6 +3,7 @@ import { cache } from "react"
 import { err, ok, type ActionResult } from "@core/action-result"
 import type { User } from "@supabase/supabase-js"
 import {
+  getServerVerifiedSession,
   getSessionContextForVerified,
   getVerifiedSession,
   type VerifiedSession,
@@ -150,7 +151,7 @@ export async function getToolAccessForVerifiedSession(
 }
 
 /**
- * Action access check that also returns the verified user.
+ * Action access check that verifies the user with Supabase Auth and returns it.
  */
 export async function assertToolAccessWithUser(
   toolId: string
@@ -158,7 +159,10 @@ export async function assertToolAccessWithUser(
   | { ok: true; data: ToolAccess; user: User }
   | { ok: false; error: string; unauthenticated: boolean }
 > {
-  const result = await lookupToolAccess(toolId)
+  const result = await lookupToolAccessForSession(
+    toolId,
+    await getServerVerifiedSession()
+  )
   if (!result.ok) {
     return {
       ok: false,

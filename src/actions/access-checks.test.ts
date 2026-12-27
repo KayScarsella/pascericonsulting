@@ -19,6 +19,8 @@ type Options = {
   anonymous?: boolean
   claimsError?: boolean
   fallbackUser?: boolean
+  revoked?: boolean
+  authErrorWithUser?: boolean
   role?: string
   timberRole?: string | null
   noAccess?: boolean
@@ -80,8 +82,16 @@ function setup(options: Options = {}) {
       },
       async getUser() {
         events.push("auth:getUser")
-        if (options.fallbackUser) return { data: { user: { id: "u1" } }, error: null }
-        return { data: { user: null }, error: new Error("no user") }
+        if (options.authErrorWithUser) {
+          return { data: { user: { id: "u1" } }, error: new Error("auth failed") }
+        }
+        if (options.anonymous || options.revoked) {
+          return { data: { user: null }, error: new Error("no user") }
+        }
+        if (options.claimsError && !options.fallbackUser) {
+          return { data: { user: null }, error: new Error("no user") }
+        }
+        return { data: { user: { id: "u1" } }, error: null }
       },
     },
     from(table: string) {
@@ -293,7 +303,7 @@ for (const cached of [true, false]) {
     assert.equal(count(h, "start:select:tool_access"), 1)
   })
 
-  test(`actions reuse one verified identity (request cache: ${cached})`, async () => {
+  test(`actions verify the user once with Supabase Auth (request cache: ${cached})`, async () => {
     for (const role of ["premium", "admin"]) {
       const owner = role === "admin" ? "u2" : "u1"
 
@@ -301,8 +311,9 @@ for (const cached of [true, false]) {
       assert.deepEqual(await evaluation.evaluation.processEudrValutazione("s1"), {
         error: "evaluation authorized",
       })
-      assert.equal(count(evaluation, "auth:getClaims"), 1)
-      assert.equal(count(evaluation, "auth:getUser"), 0)
+      assert.equal(count(evaluation, "auth:getUser"), 1)
+      assert.equal(count(evaluation, "auth:getClaims"), 0)
+      assertParallelAccessReads(evaluation)
       assert.equal(count(evaluation, "start:select:profiles"), 1)
 
       const diligence = setup({ cached, role, owner })
@@ -314,16 +325,27 @@ for (const cached of [true, false]) {
         diligence.cleanup,
         owner === "u1" ? ["u1:s1"] : ["u2:s1", "u1:s1"],
       )
-      assert.equal(count(diligence, "auth:getClaims"), 1)
-      assert.equal(count(diligence, "auth:getUser"), 0)
+      assert.equal(count(diligence, "auth:getUser"), 1)
+      assert.equal(count(diligence, "auth:getClaims"), 0)
+      assertParallelAccessReads(diligence)
 
       const deletion = setup({ cached, role, owner })
       assert.deepEqual(await deletion.deletion.deleteRecords(["s1"]), { success: true })
       assert.deepEqual(deletion.tables.assessment_sessions, [])
-      assert.equal(count(deletion, "auth:getClaims"), 1)
-      assert.equal(count(deletion, "auth:getUser"), 0)
+      assert.equal(count(deletion, "auth:getUser"), 1)
+      assert.equal(count(deletion, "auth:getClaims"), 0)
+      assertParallelAccessReads(deletion)
     }
   })
+}
+
+function assertParallelAccessReads(h: Harness) {
+  const verified = h.events.indexOf("auth:getUser")
+  assert.ok(verified >= 0)
+  assert.ok(verified < h.events.indexOf("start:select:profiles"))
+  assert.ok(verified < h.events.indexOf("start:select:tool_access"))
+  assert.ok(h.events.indexOf("start:select:profiles") < h.events.indexOf("end:select:tool_access"))
+  assert.ok(h.events.indexOf("start:select:tool_access") < h.events.indexOf("end:select:profiles"))
 }
 
 test("password reset takes precedence over onboarding and tool permission errors", async () => {
@@ -417,6 +439,16 @@ test("all changed actions deny unauthenticated, restricted, and non-owner users"
       deletionError: "Non autenticato",
     },
     {
+      options: { revoked: true, role: "admin" },
+      sessionError: "Non autenticato",
+      deletionError: "Non autenticato",
+    },
+    {
+      options: { authErrorWithUser: true, role: "admin" },
+      sessionError: "Non autenticato",
+      deletionError: "Non autenticato",
+    },
+    {
       options: { role: "admin", profile: { must_reset_password: true } },
       sessionError: "Accesso negato: Utente non autorizzato",
       deletionError: "redirect:/auth/reset-password",
@@ -452,7 +484,7 @@ test("all changed actions deny unauthenticated, restricted, and non-owner users"
       error: deletionError,
     })
     assertNoMutations(h)
-    if (options.anonymous || options.claimsError) {
+    if (options.anonymous || options.claimsError || options.revoked || options.authErrorWithUser) {
       assert.equal(count(h, "start:select:assessment_sessions"), 0)
     }
   }
@@ -480,10 +512,31 @@ test("deletion checks admin permissions separately for each tool", async () => {
 
   const allowed = setup({ role: "admin", timberRole: "admin", twoTools: true })
   assert.deepEqual(await allowed.deletion.deleteRecords(["s1", "s2"]), { success: true })
-  assert.equal(count(allowed, "auth:getClaims"), 1)
+  assert.equal(count(allowed, "auth:getUser"), 1)
+  assert.equal(count(allowed, "auth:getClaims"), 0)
   assert.equal(count(allowed, "start:select:profiles"), 1)
 
   const empty = setup({ anonymous: true })
   assert.deepEqual(await empty.deletion.deleteRecords([]), { success: true })
   assert.deepEqual(empty.events, [])
+})
+
+test("each action rechecks Supabase Auth after a cached page access check", async () => {
+  const options: Options = { cached: true, role: "admin" }
+  const h = setup(options)
+  await h.auth.getToolAccess(EUDR)
+  assert.equal(count(h, "auth:getClaims"), 1)
+
+  await h.questions.validateSessionAccess(h.client, EUDR, "s1")
+  await h.questions.validateSessionAccess(h.client, EUDR, "s1")
+  assert.equal(count(h, "auth:getUser"), 2)
+
+  options.revoked = true
+  assert.deepEqual(await h.deletion.deleteRecords(["s1"]), {
+    success: false,
+    error: "Non autenticato",
+  })
+  assert.equal(count(h, "auth:getUser"), 3)
+  assert.equal(h.tables.assessment_sessions.length, 1)
+  assertNoMutations(h)
 })

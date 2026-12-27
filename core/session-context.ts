@@ -45,12 +45,7 @@ function userFromClaims(claims: JwtPayload): User | null {
 
 export type VerifiedSession = Pick<SessionContext, "user" | "supabase">
 
-/**
- * Per-request verified identity shared by tool-auth / onboarding.
- * The proxy already calls getUser() on non-prefetch navigations, so this
- * reads verified JWT claims instead of a second Auth round trip.
- */
-export const getVerifiedSession = cache(async (): Promise<VerifiedSession | null> => {
+async function createSessionClient() {
   const cookieStore = await cookies()
 
   const supabase = createServerClient<Database>(
@@ -74,6 +69,17 @@ export const getVerifiedSession = cache(async (): Promise<VerifiedSession | null
     }
   )
 
+  return supabase
+}
+
+/**
+ * Per-request verified identity shared by tool-auth / onboarding.
+ * The proxy already calls getUser() on non-prefetch navigations, so this
+ * reads verified JWT claims instead of a second Auth round trip.
+ */
+export const getVerifiedSession = cache(async (): Promise<VerifiedSession | null> => {
+  const supabase = await createSessionClient()
+
   const { data, error: claimsError } = await supabase.auth.getClaims()
 
   let user: User | null = null
@@ -92,6 +98,20 @@ export const getVerifiedSession = cache(async (): Promise<VerifiedSession | null
 
   return { user, supabase }
 })
+
+/**
+ * Verify the user with Supabase Auth on every call. Used by actions that
+ * must reject revoked sessions even when the access token has not expired.
+ */
+export async function getServerVerifiedSession(): Promise<VerifiedSession | null> {
+  const supabase = await createSessionClient()
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser()
+  if (error || !user) return null
+  return { user, supabase }
+}
 
 // Keyed by the verified session object, so profile reads are shared even when
 // React's request cache is unavailable (for example during server actions).
