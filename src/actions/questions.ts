@@ -2,7 +2,12 @@
 
 import { SupabaseClient } from "@supabase/supabase-js"
 import { Database, TablesInsert, Json } from "@core/types/supabase"
-import { assertToolAccessWithUser } from "@core/rbac/tool-auth"
+import {
+  removeResponsesBulk,
+  validateSessionAccessInternal,
+  writeResponsesBulk,
+  type BulkResponse,
+} from "@/actions/workflows/session-access"
 import { createClient } from "@infra/supabase/server"
 import { TIMBER_TOOL_ID } from "@core/constants"
 import { touchEudrResponses } from "@/lib/eudr-cache"
@@ -21,30 +26,7 @@ export async function validateSessionAccess(
   toolId: string,
   sessionId: string
 ) {
-  const auth = await assertToolAccessWithUser(toolId)
-  if (!auth.ok) {
-    if (auth.unauthenticated) throw new Error("Non autenticato")
-    throw new Error("Accesso negato: Utente non autorizzato")
-  }
-  if (auth.data.role === 'standard') {
-    throw new Error("Accesso negato: Questa funzionalità richiede un piano Premium")
-  }
-  const user = auth.user
-
-  const { data: session, error } = await supabase
-    .from('assessment_sessions')
-    .select('user_id')
-    .eq('id', sessionId)
-    .eq('tool_id', toolId)
-    .single()
-
-  if (error || !session) throw new Error("Sessione non trovata o non valida")
-
-  if (session.user_id !== user.id && auth.data.role !== 'admin') {
-    throw new Error("Accesso negato: Non hai i permessi per modificare questa sessione")
-  }
-
-  return { user, sessionOwnerId: session.user_id }
+  return validateSessionAccessInternal(supabase, toolId, sessionId)
 }
 
 // ----------------------------------------------------------------------
@@ -89,31 +71,14 @@ export async function saveResponse(
 export async function saveResponsesBulk(
   toolId: string,
   sessionId: string,
-  responses: { questionId: string; value: string | number | null | unknown; inputType: 'text' | 'json' }[]
+  responses: BulkResponse[]
 ) {
   if (!responses.length) return { success: true }
 
   try {
     const supabase = await getSupabase()
     const { sessionOwnerId } = await validateSessionAccess(supabase, toolId, sessionId)
-
-    const payloads: TablesInsert<'user_responses'>[] = responses.map(res => ({
-      user_id: sessionOwnerId,
-      tool_id: toolId,
-      session_id: sessionId,
-      question_id: res.questionId,
-      updated_at: new Date().toISOString(),
-      answer_text: res.inputType !== 'json' ? String(res.value ?? '') : null,
-      answer_json: res.inputType === 'json' ? (res.value as unknown as Json) : null,
-    }))
-
-    const { error } = await supabase
-      .from('user_responses')
-      .upsert(payloads, { onConflict: 'session_id, question_id' })
-
-    if (error) throw new Error(error.message)
-    touchEudrResponses(sessionId)
-    return { success: true }
+    return await writeResponsesBulk(supabase, toolId, sessionId, sessionOwnerId, responses)
 
   } catch (err: unknown) { // 🛠️ FIX
     const errorMessage = err instanceof Error ? err.message : "Errore sconosciuto durante il salvataggio massivo"
@@ -131,29 +96,7 @@ export async function deleteResponsesBulk(
   try {
     const supabase = await getSupabase()
     await validateSessionAccess(supabase, toolId, sessionId)
-
-    const { data: rowsWithFiles } = await supabase
-      .from('user_responses')
-      .select('file_path')
-      .eq('session_id', sessionId)
-      .in('question_id', questionIds)
-      .not('file_path', 'is', null)
-
-    const filePaths = rowsWithFiles?.map(row => row.file_path).filter(Boolean) as string[]
-
-    if (filePaths && filePaths.length > 0) {
-      await supabase.storage.from('user-uploads').remove(filePaths)
-    }
-
-    const { error: dbError } = await supabase
-      .from('user_responses')
-      .delete()
-      .eq('session_id', sessionId)
-      .in('question_id', questionIds)
-
-    if (dbError) throw new Error(dbError.message)
-    touchEudrResponses(sessionId)
-    return { success: true }
+    return await removeResponsesBulk(supabase, sessionId, questionIds)
 
   } catch (err: unknown) { // 🛠️ FIX
     const errorMessage = err instanceof Error ? err.message : "Errore sconosciuto durante l'eliminazione massiva"
