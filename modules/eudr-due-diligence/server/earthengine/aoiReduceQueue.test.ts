@@ -116,3 +116,24 @@ test('un reduce fallito attende i pezzi in volo e non avvia quelli in coda', asy
   await assert.rejects(run, /JRC GFC2020 non disponibile: batch fallito/)
   assert.equal(started.includes(6), false)
 })
+
+test('più errori restituiscono quello del primo batch in ordine', async () => {
+  const ledger = createProcessSlotLedger()
+  const gates = [deferred(), deferred(), deferred()]
+  const run = runFifoReduceQueue(
+    3,
+    async (index) => {
+      await gates[index].promise
+      if (index === 0) throw new Error('batch 0')
+      if (index === 2) throw new Error('batch 2')
+      return index
+    },
+    { ledger }
+  )
+  const rejected = assert.rejects(run, /batch 0/)
+  gates[2].resolve()
+  await flush()
+  gates[0].resolve()
+  gates[1].resolve()
+  await rejected
+})
